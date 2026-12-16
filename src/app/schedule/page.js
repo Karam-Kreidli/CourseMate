@@ -2167,13 +2167,14 @@ export default function SchedulePage() {
                                                 </select>
                                             </div>
                                             <div className={styles.timeRow}>
-                                                <span className={styles.timeSep}>No classes after</span>
+                                                {/* End times, since a class must end by it. */}
+                                                <span className={styles.timeSep}>Finish by</span>
                                                 <select className={styles.timeInput} value={prefs.noClassesAfter} onChange={e => setPrefs(p => ({ ...p, noClassesAfter: e.target.value }))}>
                                                     <option value="">Any</option>
-                                                    <option value="02:00 PM">2:00 PM</option>
-                                                    <option value="03:15 PM">3:30 PM</option>
-                                                    <option value="05:00 PM">5:00 PM</option>
-                                                    <option value="06:30 PM">6:30 PM</option>
+                                                    <option value="01:45 PM">1:45 PM</option>
+                                                    <option value="03:15 PM">3:15 PM</option>
+                                                    <option value="04:45 PM">4:45 PM</option>
+                                                    <option value="06:15 PM">6:15 PM</option>
                                                 </select>
                                             </div>
                                         </div>
