@@ -531,6 +531,12 @@ function formatTimeShort(minutes) {
     return `${displayH} ${period}`;
 }
 
+// "2:00", "3:40": a time on the grid, where AM/PM is already plain.
+function formatClock(minutes) {
+    const h = Math.floor(minutes / 60);
+    return `${h > 12 ? h - 12 : h || 12}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
 // ===== MAIN COMPONENT =====
 
 export default function SchedulePage() {
@@ -2440,6 +2446,7 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
     const [gapResults, setGapResults] = useState(null);
     const [gapLoading, setGapLoading] = useState(false);
     const [preview, setPreview] = useState(null);
+    const [gapFilter, setGapFilter] = useState('all');
     const [taken, setTaken] = useState([]);
     const [showTaken, setShowTaken] = useState(false);
     const [added, setAdded] = useState([]);
@@ -2456,6 +2463,7 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
         setGap({ day, start, end });
         setGapResults(null);
         setPreview(null);
+        setGapFilter('all');
         setGapLoading(true);
         try {
             setGapResults(await findCoursesForGap(day, start, end, schedule));
@@ -2517,16 +2525,23 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
         });
     });
 
-    // Find which days are used
-    const usedDays = [...new Set(blocks.map(b => b.day))];
-    const days = ALL_DAYS.filter(d => usedDays.includes(d));
-    if (days.length === 0) return null;
+    if (blocks.length === 0) return null;
+    // The grid also spans every free-time result, so a previewed block (a
+    // linked lab at 9:00, say) is drawn at its real time, never clipped.
+    const spanned = [...blocks, ...(gapResults || []).flatMap(r => r.group.slots)];
 
-    // Find time range
-    const minTime = Math.min(...blocks.map(b => b.start));
-    const maxTime = Math.max(...blocks.map(b => b.end));
-    const startHour = Math.floor(minTime / 60);
-    const endHour = Math.ceil(maxTime / 60);
+    // Find which days are used
+    const usedDays = new Set(spanned.map(b => b.day));
+    const days = ALL_DAYS.filter(d => usedDays.has(d));
+
+    // Find time range. With free-time search on, the grid runs three hours
+    // past the last class, so the time after it can be picked too.
+    const lastEnd = Math.max(...blocks.map(b => b.end));
+    const startHour = Math.floor(Math.min(...spanned.map(b => b.start)) / 60);
+    const endHour = Math.max(
+        Math.ceil(Math.max(...spanned.map(b => b.end)) / 60),
+        findCoursesForGap ? Math.min(Math.ceil(lastEnd / 60) + 3, 22) : 0,
+    );
     const totalMinutes = (endHour - startHour) * 60;
 
     // Hour labels
@@ -2545,8 +2560,13 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
         }
     }
     const previewResult = gapResults?.find(r => r.courseId === preview);
-    const visibleResults = (gapResults || []).filter(r => showTaken || !taken.includes(r.courseId));
-    const hiddenCount = (gapResults || []).length - (gapResults || []).filter(r => !taken.includes(r.courseId)).length;
+    const shownResults = (gapResults || []).filter(r => showTaken || !taken.includes(r.courseId));
+    const hiddenCount = (gapResults || []).filter(r => taken.includes(r.courseId)).length;
+    const fitCount = (gapResults || []).length - hiddenCount;
+    const categoryCounts = GAP_CATEGORY_ORDER
+        .map(cat => [cat, shownResults.filter(r => r.category === cat).length])
+        .filter(([, n]) => n > 0);
+    const visibleResults = shownResults.filter(r => gapFilter === 'all' || r.category === gapFilter);
 
     const colors = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6', '#F97316'];
     const bgColors = [
@@ -2769,7 +2789,7 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                                                 <button
                                                     key={`gap-${g.start}`}
                                                     type="button"
-                                                    className={`${styles.ttGap} ${active ? styles.ttGapActive : ''}`}
+                                                    className={`${styles.ttGap} ${active ? styles.ttGapActive : ''} ${active && previewResult ? styles.ttGapPreviewing : ''}`}
                                                     style={{ top: (g.start - startHour * 60) * PX_PER_MIN, height: (g.end - g.start) * PX_PER_MIN }}
                                                     onClick={() => pickGap(day, g.start, g.end)}
                                                     aria-label={`Find a course for ${day} ${formatTime(g.start)} to ${formatTime(g.end)}`}
@@ -2777,7 +2797,7 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                                                 >
                                                     <span className={styles.ttGapLabel}>
                                                         <span>+ Find a course</span>
-                                                        <span className={styles.ttGapRange}>{formatTimeShort(g.start)}-{formatTimeShort(g.end)}</span>
+                                                        <span className={styles.ttGapRange}>{formatClock(g.start)}-{formatClock(g.end)}</span>
                                                     </span>
                                                 </button>
                                             );
@@ -2787,13 +2807,10 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                                             <div
                                                 key={`ghost-${sl.start}`}
                                                 className={styles.ttGhost}
-                                                style={{
-                                                    top: (Math.max(sl.start, startHour * 60) - startHour * 60) * PX_PER_MIN,
-                                                    height: (Math.min(sl.end, endHour * 60) - Math.max(sl.start, startHour * 60)) * PX_PER_MIN,
-                                                }}
+                                                style={{ top: (sl.start - startHour * 60) * PX_PER_MIN, height: (sl.end - sl.start) * PX_PER_MIN }}
                                             >
                                                 <span className={styles.ttBlockCourse}>{previewResult.courseId}</span>
-                                                <span className={styles.ttBlockSection}>{formatTimeShort(sl.start)}-{formatTimeShort(sl.end)}</span>
+                                                <span>{formatClock(sl.start)}-{formatClock(sl.end)}</span>
                                             </div>
                                         ))}
                                     </div>
@@ -2813,68 +2830,113 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                 {gap && (
                     <div className={styles.gapPanel}>
                         <div className={styles.gapHeader}>
-                            <div>
-                                <div className={styles.gapEyebrow}>Free time</div>
-                                <div className={styles.gapTitle}>{gap.day}, {formatTime(gap.start)} to {formatTime(gap.end)}</div>
+                            <div className={styles.gapDayTile} aria-hidden="true">{gap.day}</div>
+                            <div className={styles.gapHeadText}>
+                                <div className={styles.gapTitle}>
+                                    {formatTime(gap.start)} <span>to</span> {formatTime(gap.end)}
+                                </div>
                                 <div className={styles.gapSub}>
+                                    <span className={styles.gapFree}>{formatLength(gap.end - gap.start)} free</span>
                                     {gapLoading ? 'Looking through your study plan...'
-                                        : gapResults && gapResults.length - hiddenCount > 0
-                                            ? `${gapResults.length - hiddenCount} course${gapResults.length - hiddenCount === 1 ? '' : 's'} from your plan fit. Hover or tap one to see it on the schedule.`
-                                            : 'Nothing from your study plan fits here.'}
+                                        : fitCount > 0
+                                            ? `${fitCount} course${fitCount === 1 ? '' : 's'} from your plan fit here`
+                                            : 'Nothing from your study plan fits here'}
                                 </div>
                             </div>
                             <button type="button" className={styles.gapClose} onClick={() => { setGap(null); setGapResults(null); setPreview(null); }} aria-label="Close">×</button>
                         </div>
 
+                        {gapLoading && (
+                            <div className={styles.gapGrid}>
+                                {[0, 1, 2].map(i => <div key={i} className={styles.gapSkeleton} />)}
+                            </div>
+                        )}
+
+                        {!gapLoading && categoryCounts.length > 1 && (
+                            <div className={styles.gapFilters} role="group" aria-label="Show">
+                                {[['all', shownResults.length], ...categoryCounts].map(([cat, n]) => (
+                                    <button
+                                        key={cat}
+                                        type="button"
+                                        className={`${styles.gapChip} ${gapFilter === cat ? styles.gapChipOn : ''}`}
+                                        aria-pressed={gapFilter === cat}
+                                        onClick={() => setGapFilter(cat)}
+                                    >
+                                        {cat === 'all' ? 'All' : GAP_CATEGORY_LABEL[cat] || cat} <span>{n}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+
                         {!gapLoading && visibleResults.length > 0 && (
-                            <div className={styles.gapList}>
-                                {visibleResults.map((r, i) => {
+                            <div className={styles.gapGrid}>
+                                {visibleResults.map(r => {
                                     const isTaken = taken.includes(r.courseId);
                                     const isAdded = added.includes(r.courseId) || selectedCourses.some(c => c.course_id === r.courseId);
-                                    const showHeader = i === 0 || visibleResults[i - 1].category !== r.category;
+                                    const span = gap.end - gap.start;
+                                    const inGap = r.group.slots.filter(sl => sl.day === gap.day && sl.start >= gap.start && sl.end <= gap.end);
+                                    const main = inGap[0];
                                     return (
-                                        <div key={r.courseId}>
-                                            {showHeader && <div className={styles.gapGroupLabel}>{GAP_CATEGORY_LABEL[r.category] || r.category}</div>}
-                                            <div
-                                                className={`${styles.gapItem} ${preview === r.courseId ? styles.gapItemActive : ''} ${isTaken ? styles.gapItemTaken : ''}`}
-                                                onMouseEnter={() => setPreview(r.courseId)}
-                                                onMouseLeave={() => setPreview(p => (p === r.courseId ? null : p))}
-                                                onClick={() => setPreview(r.courseId)}
-                                            >
-                                                <div className={styles.gapItemTop}>
-                                                    <span className={styles.gapItemName}><span className={styles.gapItemId}>{r.courseId}</span> {r.name}</span>
-                                                    <span className={styles.gapLen}>{formatLength(Math.max(...r.group.slots.map(sl => sl.end - sl.start)))}</span>
-                                                </div>
-                                                <div className={styles.gapItemMeta}>
-                                                    {r.group.sections.map(sec => {
-                                                        const seats = seatStatus(sec);
-                                                        return (
-                                                            <span key={sec.crn}>
-                                                                Sec {sec.section_num} · {sec.class_time}
-                                                                {sec.instructor ? ` · ${sec.instructor}` : ''}
-                                                                {seats && <> · <span className={styles[`seats_${seats.tone}`]}>{seats.detail}</span></>}
-                                                            </span>
-                                                        );
-                                                    })}
-                                                    {r.others > 0 && <span className={styles.gapMore}>{r.others} more option{r.others === 1 ? '' : 's'} fit here too</span>}
-                                                </div>
-                                                {r.notes.map(n => <div key={n} className={styles.gapNote}>{n}</div>)}
-                                                <div className={styles.gapActions}>
-                                                    <button type="button" className={styles.gapBtn} onClick={(e) => { e.stopPropagation(); toggleTaken(r.courseId); }}>
-                                                        {isTaken ? 'Not taken' : "I've taken this"}
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        className={`${styles.gapBtn} ${isAdded ? styles.gapBtnDone : styles.gapBtnPrimary}`}
-                                                        disabled={isAdded}
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            if (onAddCourse({ course_id: r.courseId, name: r.name, credit_hours: r.credits })) setAdded(a => [...a, r.courseId]);
-                                                        }}
-                                                    >
-                                                        {isAdded ? 'In your cart' : 'Add to cart'}
-                                                    </button>
-                                                </div>
+                                        <div
+                                            key={r.courseId}
+                                            className={`${styles.gapItem} ${preview === r.courseId ? styles.gapItemActive : ''} ${isTaken ? styles.gapItemTaken : ''}`}
+                                            onMouseEnter={() => setPreview(r.courseId)}
+                                            onMouseLeave={() => setPreview(p => (p === r.courseId ? null : p))}
+                                            onClick={() => setPreview(r.courseId)}
+                                        >
+                                            <div className={styles.gapItemTop}>
+                                                <span className={styles.gapItemId}>{r.courseId}</span>
+                                                <span className={styles.gapCat}>{GAP_CATEGORY_LABEL[r.category] || r.category}</span>
+                                                <span className={styles.gapLen}>{formatLength(main.end - main.start)}</span>
+                                            </div>
+                                            <div className={styles.gapItemName}>{r.name}</div>
+
+                                            {/* Where in the free time it sits. */}
+                                            <div className={styles.gapTrack} aria-hidden="true">
+                                                {inGap.map(sl => (
+                                                    <span
+                                                        key={sl.start}
+                                                        className={styles.gapTrackFill}
+                                                        style={{ left: `${((sl.start - gap.start) / span) * 100}%`, width: `${((sl.end - sl.start) / span) * 100}%` }}
+                                                    />
+                                                ))}
+                                            </div>
+                                            <div className={styles.gapTrackLabels}>
+                                                <span>{formatClock(gap.start)}</span>
+                                                <strong>{gap.day} {formatClock(main.start)}-{formatClock(main.end)}</strong>
+                                                <span>{formatClock(gap.end)}</span>
+                                            </div>
+
+                                            <div className={styles.gapItemMeta}>
+                                                {r.group.sections.map(sec => {
+                                                    const seats = seatStatus(sec);
+                                                    return (
+                                                        <div key={sec.crn} className={styles.gapSection}>
+                                                            <span className={styles.gapSecNum}>{sec.section_num}</span>
+                                                            <span className={styles.gapSecTime}>{sec.class_time}</span>
+                                                            {seats && <span className={`${styles.gapSeats} ${styles[`seats_${seats.tone}`]}`}>{seats.detail}</span>}
+                                                            {sec.instructor && <span className={styles.gapSecProf}>{sec.instructor}</span>}
+                                                        </div>
+                                                    );
+                                                })}
+                                                {r.others > 0 && <span className={styles.gapMore}>+ {r.others} more section{r.others === 1 ? '' : 's'} fit here too</span>}
+                                            </div>
+                                            {r.notes.map(n => <div key={n} className={styles.gapNote}>{n}</div>)}
+                                            <div className={styles.gapActions}>
+                                                <button type="button" className={styles.gapBtn} onClick={(e) => { e.stopPropagation(); toggleTaken(r.courseId); }}>
+                                                    {isTaken ? 'Not taken' : "I've taken this"}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className={`${styles.gapBtn} ${isAdded ? styles.gapBtnDone : styles.gapBtnPrimary}`}
+                                                    disabled={isAdded}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        if (onAddCourse({ course_id: r.courseId, name: r.name, credit_hours: r.credits })) setAdded(a => [...a, r.courseId]);
+                                                    }}
+                                                >
+                                                    {isAdded ? 'In your cart' : '+ Add to cart'}
+                                                </button>
                                             </div>
                                         </div>
                                     );
@@ -2882,14 +2944,16 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                             </div>
                         )}
 
-                        {!gapLoading && hiddenCount > 0 && (
-                            <div className={styles.gapHidden}>
-                                {hiddenCount} you marked as taken {hiddenCount === 1 ? 'is' : 'are'} {showTaken ? 'shown' : 'hidden'}.{' '}
-                                <button type="button" onClick={() => setShowTaken(v => !v)}>{showTaken ? 'Hide' : 'Show'}</button>
+                        {!gapLoading && (hiddenCount > 0 || added.length > 0) && (
+                            <div className={styles.gapFoot}>
+                                {added.length > 0 && <span className={styles.gapAdded}>Added to your cart. Generate again to fit it into your schedules.</span>}
+                                {hiddenCount > 0 && (
+                                    <span>
+                                        {hiddenCount} you marked as taken {hiddenCount === 1 ? 'is' : 'are'} {showTaken ? 'shown' : 'hidden'}.{' '}
+                                        <button type="button" onClick={() => setShowTaken(v => !v)}>{showTaken ? 'Hide' : 'Show'}</button>
+                                    </span>
+                                )}
                             </div>
-                        )}
-                        {added.length > 0 && (
-                            <div className={styles.gapHidden}>Added to your cart. Generate again to fit it into your schedules.</div>
                         )}
                     </div>
                 )}

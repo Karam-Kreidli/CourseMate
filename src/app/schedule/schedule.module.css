@@ -1682,24 +1682,48 @@
     font-weight: 500;
 }
 
-/* The previewed result, at its real time and length. */
+/* While a result is previewed, the picked stretch keeps only its outline,
+   drawn above the preview so the two never hide each other. */
+.ttGapPreviewing,
+.ttGapPreviewing:hover {
+    z-index: 4;
+    background: transparent;
+    box-shadow: none;
+    pointer-events: none;
+}
+
+.ttGapPreviewing .ttGapLabel {
+    opacity: 0;
+}
+
+/* The previewed result, at its real time and length: a striped "pencilled
+   in" block, so it never reads as a class you already have. */
 .ttGhost {
     position: absolute;
-    left: 2px;
-    right: 2px;
+    left: 4px;
+    right: 4px;
     z-index: 3;
     border-radius: 5px;
-    padding: 3px 4px;
+    padding: 3px 5px;
     font-size: 0.5625rem;
+    font-weight: 600;
     line-height: 1.3;
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    justify-content: center;
-    background: var(--color-primary);
-    color: #FFFFFF;
-    box-shadow: 0 4px 12px rgba(10, 37, 64, 0.3);
+    gap: 1px;
+    border: 1.5px solid var(--text-primary);
+    color: var(--text-primary);
+    background:
+        repeating-linear-gradient(135deg, color-mix(in srgb, var(--text-primary) 9%, transparent) 0 6px, transparent 6px 12px),
+        var(--bg-secondary);
+    box-shadow: var(--shadow-lg);
     pointer-events: none;
+    animation: ghostIn 160ms var(--ease-out-expo);
+}
+
+@keyframes ghostIn {
+    from { opacity: 0; transform: scale(0.96); }
 }
 
 .gapTip {
@@ -1729,46 +1753,85 @@
 }
 
 .gapPanel {
-    margin: 12px 16px 4px;
+    margin: 14px 16px 4px;
     border: 1px solid var(--border-color);
     border-radius: var(--radius-lg);
     background: var(--bg-primary);
     overflow: hidden;
+    box-shadow: var(--shadow-card);
+    animation: panelIn 220ms var(--ease-out-expo);
+}
+
+@keyframes panelIn {
+    from { opacity: 0; transform: translateY(-6px); }
 }
 
 .gapHeader {
     display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 12px;
-    padding: 14px 16px 12px;
-    background: var(--bg-card);
+    align-items: center;
+    gap: 14px;
+    padding: 14px 14px 14px 16px;
+    background: var(--gradient-subtle), var(--bg-card);
     border-bottom: 1px solid var(--border-color);
 }
 
-.gapEyebrow {
-    font-size: 0.6875rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--color-accent-dark);
+.gapDayTile {
+    flex: none;
+    width: 52px;
+    height: 52px;
+    border-radius: var(--radius-md);
+    display: grid;
+    place-items: center;
+    background: var(--gradient-accent-vivid);
+    color: var(--color-primary-dark);
+    font-size: 0.9375rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    box-shadow: var(--shadow-accent);
+}
+
+.gapHeadText {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
 }
 
 .gapTitle {
-    font-size: 1rem;
-    font-weight: 700;
+    font-size: 1.125rem;
+    font-weight: 800;
     color: var(--text-primary);
-    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+}
+
+.gapTitle span {
+    font-weight: 500;
+    color: var(--text-muted);
 }
 
 .gapSub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
     font-size: 0.8125rem;
     color: var(--text-secondary);
-    margin-top: 2px;
+}
+
+.gapFree {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    background: var(--color-accent-muted);
+    color: var(--color-accent-dark);
 }
 
 .gapClose {
     flex: none;
+    align-self: flex-start;
     width: 36px;
     height: 36px;
     border-radius: var(--radius-sm);
@@ -1780,99 +1843,227 @@
     cursor: pointer;
 }
 
-.gapList {
-    max-height: 520px;
-    overflow-y: auto;
-    padding: 10px 12px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
+.gapClose:hover {
+    color: var(--text-primary);
 }
 
-.gapGroupLabel {
-    font-size: 0.6875rem;
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
+.gapFilters {
+    display: flex;
+    gap: 6px;
+    padding: 12px 16px 0;
+    overflow-x: auto;
+}
+
+.gapChip {
+    flex: none;
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
     color: var(--text-secondary);
-    padding: 6px 2px 6px;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.gapChip span {
+    margin-left: 2px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.gapChip:hover {
+    color: var(--text-primary);
+}
+
+.gapChipOn,
+.gapChipOn:hover {
+    background: var(--text-primary);
+    border-color: var(--text-primary);
+    color: var(--bg-secondary);
+}
+
+.gapChipOn span {
+    color: inherit;
+    opacity: 0.7;
+}
+
+.gapGrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 10px;
+    padding: 12px 16px 16px;
+    max-height: 600px;
+    overflow-y: auto;
+}
+
+.gapSkeleton {
+    height: 180px;
+    border-radius: var(--radius-md);
+    background: linear-gradient(90deg, var(--bg-tertiary) 25%, var(--bg-card) 50%, var(--bg-tertiary) 75%);
+    background-size: 200% 100%;
+    animation: gapShimmer 1.2s linear infinite;
+}
+
+@keyframes gapShimmer {
+    to { background-position: -200% 0; }
 }
 
 .gapItem {
     background: var(--bg-card);
     border: 1px solid var(--border-color);
     border-radius: var(--radius-md);
-    padding: 10px 12px;
+    padding: 12px 14px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     cursor: default;
-    transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+    transition: border-color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
 }
 
+.gapItem:hover {
+    box-shadow: var(--shadow-card-hover);
+}
+
+/* Outlined like its preview on the grid, so the two read as one thing. */
 .gapItemActive {
-    border-color: var(--color-primary-light);
-    box-shadow: var(--shadow-md);
+    border-color: var(--text-primary);
+    box-shadow: 0 0 0 1px var(--text-primary), var(--shadow-card-hover);
 }
 
 .gapItemTaken {
-    opacity: 0.55;
+    opacity: 0.5;
 }
 
 .gapItemTop {
     display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 10px;
-}
-
-.gapItemName {
-    font-size: 0.875rem;
-    font-weight: 700;
-    color: var(--text-primary);
+    align-items: center;
+    gap: 8px;
 }
 
 .gapItemId {
     font-family: 'JetBrains Mono', ui-monospace, monospace;
-    font-size: 0.75rem;
-    font-weight: 500;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: var(--radius-xs);
+    background: var(--bg-tertiary);
     color: var(--text-secondary);
+}
+
+.gapCat {
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .gapLen {
     flex: none;
+    margin-left: auto;
     font-size: 0.6875rem;
     font-weight: 700;
     padding: 2px 8px;
     border-radius: var(--radius-full);
+    background: var(--color-accent-muted);
+    color: var(--color-accent-dark);
+}
+
+.gapItemName {
+    font-size: 0.9375rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--text-primary);
+    text-wrap: balance;
+}
+
+/* A bar for the free time, with the class marked where it sits in it. */
+.gapTrack {
+    position: relative;
+    height: 8px;
+    border-radius: var(--radius-full);
     background: var(--bg-tertiary);
-    color: var(--text-secondary);
+}
+
+.gapTrackFill {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    min-width: 6px;
+    border-radius: var(--radius-full);
+    background: var(--gradient-accent-vivid);
+}
+
+.gapTrackLabels {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 6px;
+    margin-top: -4px;
+    font-size: 0.6875rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.gapTrackLabels strong {
+    font-size: 0.75rem;
+    color: var(--text-primary);
 }
 
 .gapItemMeta {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 6px;
     font-size: 0.75rem;
     color: var(--text-secondary);
 }
 
-.gapItemMeta [class*="seats_"] {
-    padding: 0 6px;
+.gapSection {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+}
+
+.gapSecNum {
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.gapSecTime {
+    font-variant-numeric: tabular-nums;
+}
+
+.gapSecProf {
+    flex-basis: 100%;
+    color: var(--text-muted);
+}
+
+.gapSeats {
+    padding: 1px 7px;
     border-radius: var(--radius-full);
+    font-size: 0.6875rem;
     font-weight: 600;
 }
 
 .gapMore {
     color: var(--text-muted);
+    font-style: italic;
 }
 
 .gapNote {
     font-size: 0.75rem;
+    line-height: 1.4;
     color: #92400E;
     background: rgba(245, 158, 11, 0.14);
     border-radius: var(--radius-sm);
-    padding: 5px 8px;
+    padding: 6px 8px;
 }
 
 [data-theme="dark"] .gapNote,
@@ -1882,43 +2073,64 @@
 
 .gapActions {
     display: flex;
-    justify-content: flex-end;
     gap: 6px;
+    margin-top: auto;
+    padding-top: 2px;
 }
 
 .gapBtn {
+    flex: 1;
     font: inherit;
     font-size: 0.75rem;
     font-weight: 600;
-    padding: 8px 12px;
+    padding: 9px 10px;
     border-radius: var(--radius-sm);
     border: 1px solid var(--border-color);
     background: var(--bg-card);
     color: var(--text-secondary);
     cursor: pointer;
+    transition: all var(--transition-fast);
 }
 
-.gapBtnPrimary {
+.gapBtn:hover {
+    color: var(--text-primary);
+    border-color: var(--text-muted);
+}
+
+.gapBtnPrimary,
+.gapBtnPrimary:hover {
     border-color: transparent;
-    background: var(--color-primary);
-    color: #FFFFFF;
+    background: var(--gradient-accent-vivid);
+    color: var(--color-primary-dark);
     font-weight: 700;
+    box-shadow: var(--shadow-accent);
 }
 
-.gapBtnDone {
+.gapBtnDone,
+.gapBtnDone:hover {
     color: var(--color-accent-dark);
     border-color: var(--color-accent);
+    background: var(--color-accent-muted);
     cursor: default;
 }
 
-.gapHidden {
-    padding: 0 16px 12px;
+.gapFoot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 0 16px 14px;
     font-size: 0.75rem;
     color: var(--text-secondary);
     text-align: center;
 }
 
-.gapHidden button {
+.gapAdded {
+    font-weight: 600;
+    color: var(--color-accent-dark);
+}
+
+.gapFoot button {
     border: none;
     background: none;
     font: inherit;
@@ -1926,4 +2138,8 @@
     color: var(--color-accent-dark);
     cursor: pointer;
     padding: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ttGhost, .gapPanel, .gapSkeleton { animation: none; }
 }
