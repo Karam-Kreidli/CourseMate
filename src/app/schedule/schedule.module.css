@@ -1635,6 +1635,7 @@
     border: 1.5px dashed transparent;
     border-radius: 5px;
     background: transparent;
+    overflow: hidden;
     font: inherit;
     color: var(--color-accent-dark);
     cursor: pointer;

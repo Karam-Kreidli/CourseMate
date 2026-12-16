@@ -2534,14 +2534,9 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
     const usedDays = new Set(spanned.map(b => b.day));
     const days = ALL_DAYS.filter(d => usedDays.has(d));
 
-    // Find time range. With free-time search on, the grid runs three hours
-    // past the last class, so the time after it can be picked too.
-    const lastEnd = Math.max(...blocks.map(b => b.end));
+    // Find time range
     const startHour = Math.floor(Math.min(...spanned.map(b => b.start)) / 60);
-    const endHour = Math.max(
-        Math.ceil(Math.max(...spanned.map(b => b.end)) / 60),
-        findCoursesForGap ? Math.min(Math.ceil(lastEnd / 60) + 3, 22) : 0,
-    );
+    const endHour = Math.ceil(Math.max(...spanned.map(b => b.end)) / 60);
     const totalMinutes = (endHour - startHour) * 60;
 
     // Hour labels
@@ -2556,7 +2551,14 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
     const gapsByDay = {};
     if (findCoursesForGap) {
         for (const day of days) {
-            gapsByDay[day] = freeStretches(blocks.filter(b => b.day === day), startHour * 60, endHour * 60);
+            const dayBlocks = blocks.filter(b => b.day === day);
+            const lastEnd = Math.max(startHour * 60, ...dayBlocks.map(b => b.end));
+            gapsByDay[day] = freeStretches(dayBlocks, startHour * 60, lastEnd);
+            // Whatever space is left under the day's last class, however
+            // small, searches the three hours after it (to 10 PM at most).
+            if (endHour * 60 > lastEnd) {
+                gapsByDay[day].push({ start: lastEnd, end: endHour * 60, searchEnd: Math.max(endHour * 60, Math.min(lastEnd + 180, 22 * 60)) });
+            }
         }
     }
     const previewResult = gapResults?.find(r => r.courseId === preview);
@@ -2791,13 +2793,13 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                                                     type="button"
                                                     className={`${styles.ttGap} ${active ? styles.ttGapActive : ''} ${active && previewResult ? styles.ttGapPreviewing : ''}`}
                                                     style={{ top: (g.start - startHour * 60) * PX_PER_MIN, height: (g.end - g.start) * PX_PER_MIN }}
-                                                    onClick={() => pickGap(day, g.start, g.end)}
-                                                    aria-label={`Find a course for ${day} ${formatTime(g.start)} to ${formatTime(g.end)}`}
+                                                    onClick={() => pickGap(day, g.start, g.searchEnd || g.end)}
+                                                    aria-label={`Find a course for ${day} ${formatTime(g.start)} to ${formatTime(g.searchEnd || g.end)}`}
                                                     aria-pressed={!!active}
                                                 >
                                                     <span className={styles.ttGapLabel}>
                                                         <span>+ Find a course</span>
-                                                        <span className={styles.ttGapRange}>{formatClock(g.start)}-{formatClock(g.end)}</span>
+                                                        <span className={styles.ttGapRange}>{formatClock(g.start)}-{formatClock(g.searchEnd || g.end)}</span>
                                                     </span>
                                                 </button>
                                             );
