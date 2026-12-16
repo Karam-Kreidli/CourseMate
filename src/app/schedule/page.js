@@ -272,7 +272,10 @@ function generateSchedules(courseGroups, prefs, courseNames) {
             if (cid.startsWith('BASKET_')) {
                 const prefsKey = cid.startsWith('BASKET_DEPT_') ? 'BASKET_DEPT' : cid;
                 if (prefs.hardElectiveFilter?.[prefsKey]) {
-                    const preferred = prefs.preferredElectives?.[prefsKey] || [];
+                    // Only preferences the slot can still take: one ticked before
+                    // the course was added to the cart on its own no longer counts.
+                    const preferred = (prefs.preferredElectives?.[prefsKey] || [])
+                        .filter(id => groups.some(g => g.courseId === id));
                     if (preferred.length > 0) {
                         groups = groups.filter(g =>
                             g.sections.some(s => preferred.includes(s.course_id))
@@ -1465,6 +1468,7 @@ export default function SchedulePage() {
         setTimeout(() => {
             try {
                 // Helper to build groups for a single course
+                const inCart = new Set(selectedCourses.map(c => c.course_id));
                 const buildGroupsForCourse = (c) => {
                     const sections = allSections[c.course_id] || [];
                     if (c.course_id.startsWith('BASKET_')) {
@@ -1475,6 +1479,8 @@ export default function SchedulePage() {
                         }
                         let basketOptions = [];
                         for (const [subCourseId, subSections] of Object.entries(sectionsByCourse)) {
+                            // A course already in the cart is its own course, so the slot needs a different one.
+                            if (inCart.has(subCourseId)) continue;
                             const subGroups = buildSectionGroups(subSections, subCourseId, linkMap);
                             subGroups.forEach(g => g.originalCourseId = c.course_id);
                             basketOptions = basketOptions.concat(subGroups);
@@ -1567,6 +1573,7 @@ export default function SchedulePage() {
 
         setTimeout(() => {
             try {
+                const inCart = new Set(selectedCourses.map(c => c.course_id));
                 const buildGroupsForCourse = (c) => {
                     const sections = allSections[c.course_id] || [];
                     if (c.course_id.startsWith('BASKET_')) {
@@ -1577,6 +1584,8 @@ export default function SchedulePage() {
                         }
                         let basketOptions = [];
                         for (const [subCourseId, subSections] of Object.entries(sectionsByCourse)) {
+                            // A course already in the cart is its own course, so the slot needs a different one.
+                            if (inCart.has(subCourseId)) continue;
                             const subGroups = buildSectionGroups(subSections, subCourseId, linkMap);
                             subGroups.forEach(g => g.originalCourseId = c.course_id);
                             basketOptions = basketOptions.concat(subGroups);
@@ -2040,7 +2049,8 @@ export default function SchedulePage() {
                                                 const displayName = isDeptBasket ? (majorInfo?.support_electives_count > 0 ? 'Major Electives' : 'Department Electives') : isSupportBasket ? 'Support Electives' : c.name;
 
                                                 const basketSections = allSections[c.course_id] || [];
-                                                const subCourseIds = [...new Set(basketSections.map(s => s.course_id))].sort();
+                                                const subCourseIds = [...new Set(basketSections.map(s => s.course_id))]
+                                                    .filter(id => !selectedCourses.some(sc => sc.course_id === id)).sort();
                                                 if (subCourseIds.length === 0) return null;
 
                                                 const preferred = prefs.preferredElectives?.[prefsKey] || [];
