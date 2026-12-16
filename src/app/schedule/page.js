@@ -2454,9 +2454,28 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
     }, [showGapTip, findCoursesForGap]);
     const dismissTip = () => { setTipOpen(false); localStorage.setItem(GAP_TIP_KEY, '1'); };
 
+    // The day menu: before, between and after that day's classes.
+    const [dayMenu, setDayMenu] = useState(null);
+    useEffect(() => {
+        if (!dayMenu) return undefined;
+        const close = () => setDayMenu(null);
+        const onKey = (e) => { if (e.key === 'Escape') close(); };
+        const onDown = (e) => { if (!e.target.closest('[data-day-menu]')) close(); };
+        window.addEventListener('scroll', close, true);
+        window.addEventListener('resize', close);
+        document.addEventListener('keydown', onKey);
+        document.addEventListener('mousedown', onDown);
+        return () => {
+            window.removeEventListener('scroll', close, true);
+            window.removeEventListener('resize', close);
+            document.removeEventListener('keydown', onKey);
+            document.removeEventListener('mousedown', onDown);
+        };
+    }, [dayMenu]);
+
     const pickGap = async (day, start, end) => {
         dismissTip();
-        if (gap && gap.day === day && gap.start === start) { setGap(null); setGapResults(null); return; }
+        if (gap && gap.day === day && gap.start === start && gap.end === end) { setGap(null); setGapResults(null); return; }
         setGap({ day, start, end });
         setGapResults(null);
         setPreview(null);
@@ -2548,16 +2567,25 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
     const gapsByDay = {};
     if (findCoursesForGap) {
         for (const day of days) {
-            const dayBlocks = blocks.filter(b => b.day === day);
-            const lastEnd = Math.max(startHour * 60, ...dayBlocks.map(b => b.end));
-            gapsByDay[day] = freeStretches(dayBlocks, startHour * 60, lastEnd);
-            // Whatever space is left under the day's last class, however
-            // small, searches the three hours after it (to 10 PM at most).
-            if (endHour * 60 > lastEnd) {
-                gapsByDay[day].push({ start: lastEnd, end: endHour * 60, searchEnd: Math.max(endHour * 60, Math.min(lastEnd + 180, 22 * 60)) });
-            }
+            gapsByDay[day] = freeStretches(blocks.filter(b => b.day === day), startHour * 60, endHour * 60);
         }
     }
+    // Up to three hours before the first class (not before 8:00, when
+    // classes start), the gaps between, and up to three hours after the last
+    // (not past 10 PM). None of it needs room on the grid.
+    const dayOptions = (day) => {
+        const dayBlocks = blocks.filter(b => b.day === day);
+        if (!findCoursesForGap || dayBlocks.length === 0) return [];
+        const first = Math.min(...dayBlocks.map(b => b.start));
+        const last = Math.max(...dayBlocks.map(b => b.end));
+        const opts = [];
+        const from = Math.max(8 * 60, first - 180);
+        if (first - from >= MIN_GAP_MINUTES) opts.push({ label: 'Before your first class', start: from, end: first });
+        for (const g of freeStretches(dayBlocks, first, last)) opts.push({ label: 'Between classes', ...g });
+        const to = Math.min(last + 180, 22 * 60);
+        if (to - last >= MIN_GAP_MINUTES) opts.push({ label: 'After your last class', start: last, end: to });
+        return opts;
+    };
     const previewResult = gapResults?.find(r => r.courseId === preview);
     const shownResults = (gapResults || []).filter(r => showTaken || !taken.includes(r.courseId));
     const hiddenCount = (gapResults || []).filter(r => taken.includes(r.courseId)).length;
@@ -2734,7 +2762,25 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                         <div className={styles.ttColumns}>
                             {days.map(day => (
                                 <div key={day} className={styles.ttColumn}>
-                                    <div className={styles.ttDayHeader}>{day}</div>
+                                    {dayOptions(day).length > 0 ? (
+                                        <button
+                                            type="button"
+                                            data-day-menu
+                                            className={`${styles.ttDayHeader} ${styles.ttDayHeaderBtn} ${dayMenu?.day === day ? styles.ttDayHeaderOpen : ''}`}
+                                            aria-haspopup="menu"
+                                            aria-expanded={dayMenu?.day === day}
+                                            aria-label={`Find a course on ${day}`}
+                                            onClick={(e) => {
+                                                if (dayMenu?.day === day) { setDayMenu(null); return; }
+                                                const r = e.currentTarget.getBoundingClientRect();
+                                                setDayMenu({ day, top: r.bottom + 6, left: Math.min(Math.max(r.left + r.width / 2, 120), window.innerWidth - 120) });
+                                            }}
+                                        >
+                                            {day}<span className={styles.ttDayPlus} aria-hidden="true">+</span>
+                                        </button>
+                                    ) : (
+                                        <div className={styles.ttDayHeader}>{day}</div>
+                                    )}
                                     <div className={styles.ttDayBody} style={{ height: gridHeight }}>
                                         {/* Hour grid lines */}
                                         {hours.slice(0, -1).map(h => (
@@ -2783,20 +2829,20 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
 
                                         {/* Free time: invisible until hovered (or tapped). */}
                                         {(gapsByDay[day] || []).map(g => {
-                                            const active = gap && gap.day === day && gap.start === g.start;
+                                            const active = gap && gap.day === day && gap.start === g.start && gap.end === g.end;
                                             return (
                                                 <button
                                                     key={`gap-${g.start}`}
                                                     type="button"
                                                     className={`${styles.ttGap} ${active ? styles.ttGapActive : ''} ${active && previewResult ? styles.ttGapPreviewing : ''}`}
                                                     style={{ top: (g.start - startHour * 60) * PX_PER_MIN, height: (g.end - g.start) * PX_PER_MIN }}
-                                                    onClick={() => pickGap(day, g.start, g.searchEnd || g.end)}
-                                                    aria-label={`Find a course for ${day} ${formatTime(g.start)} to ${formatTime(g.searchEnd || g.end)}`}
+                                                    onClick={() => pickGap(day, g.start, g.end)}
+                                                    aria-label={`Find a course for ${day} ${formatTime(g.start)} to ${formatTime(g.end)}`}
                                                     aria-pressed={!!active}
                                                 >
                                                     <span className={styles.ttGapLabel}>
                                                         <span>+ Find a course</span>
-                                                        <span className={styles.ttGapRange}>{formatClock(g.start)}-{formatClock(g.searchEnd || g.end)}</span>
+                                                        <span className={styles.ttGapRange}>{formatClock(g.start)}-{formatClock(g.end)}</span>
                                                     </span>
                                                 </button>
                                             );
@@ -2819,9 +2865,31 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                     </div>
                 </div>
 
+                {dayMenu && createPortal(
+                    <div data-day-menu role="menu" className={styles.dayMenu} style={{ top: dayMenu.top, left: dayMenu.left }}>
+                        <div className={styles.dayMenuTitle}>Find a course on {dayMenu.day}</div>
+                        {dayOptions(dayMenu.day).map(o => (
+                            <button
+                                key={o.start}
+                                type="button"
+                                role="menuitem"
+                                className={styles.dayMenuItem}
+                                onClick={() => {
+                                    setDayMenu(null);
+                                    if (!(gap && gap.day === dayMenu.day && gap.start === o.start && gap.end === o.end)) pickGap(dayMenu.day, o.start, o.end);
+                                }}
+                            >
+                                <span>{o.label}</span>
+                                <strong>{formatTime(o.start)} to {formatTime(o.end)}</strong>
+                            </button>
+                        ))}
+                    </div>,
+                    document.body,
+                )}
+
                 {tipOpen && (
                     <div className={styles.gapTip}>
-                        <span>New: tap any empty time in your schedule to see courses that fit it.</span>
+                        <span>New: tap a day to find a course before, between or after your classes.</span>
                         <button type="button" onClick={dismissTip}>Got it</button>
                     </div>
                 )}

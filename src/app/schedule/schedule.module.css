@@ -2108,6 +2108,110 @@
     padding: 0;
 }
 
+/* A day's name opens its free-time menu; the + shows on hover (always on
+   a touch screen, which has no hover). */
+.ttDayHeaderBtn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+    border: none;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.ttDayHeaderBtn:hover,
+.ttDayHeaderBtn:focus-visible,
+.ttDayHeaderOpen {
+    background: var(--color-accent-muted);
+    color: var(--color-accent-dark);
+    outline: none;
+}
+
+.ttDayPlus {
+    font-size: 0.75rem;
+    line-height: 1;
+    color: var(--color-accent-dark);
+    opacity: 0;
+    transition: opacity var(--transition-fast);
+}
+
+.ttColumn:hover .ttDayPlus,
+.ttDayHeaderBtn:focus-visible .ttDayPlus,
+.ttDayHeaderOpen .ttDayPlus {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .ttDayPlus { opacity: 1; }
+}
+
+.dayMenu {
+    position: fixed;
+    z-index: 1000;
+    width: 230px;
+    transform: translateX(-50%);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-xl);
+    animation: dayMenuIn 160ms var(--ease-out-expo);
+}
+
+@keyframes dayMenuIn {
+    from { opacity: 0; transform: translate(-50%, -4px); }
+}
+
+.dayMenuTitle {
+    padding: 6px 10px 4px;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.dayMenuItem {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    padding: 8px 10px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.dayMenuItem span {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.dayMenuItem strong {
+    font-size: 0.875rem;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.dayMenuItem:hover,
+.dayMenuItem:focus-visible {
+    background: var(--color-accent-muted);
+    outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dayMenu { animation: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .ttGhost, .gapPanel, .gapSkeleton { animation: none; }
 }
