@@ -1622,3 +1622,596 @@
     gap: 8px;
     cursor: not-allowed;
 }
+
+/* ===== Fill a free time ===== */
+/* Free stretches on the grid: invisible until hovered, so the schedule looks
+   the same as ever; a tap on a phone picks one the same way. */
+.ttGap {
+    position: absolute;
+    left: 2px;
+    right: 2px;
+    z-index: 2;
+    padding: 0;
+    border: 1.5px dashed transparent;
+    border-radius: 5px;
+    background: transparent;
+    overflow: hidden;
+    font: inherit;
+    color: var(--color-accent-dark);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.ttGap:hover,
+.ttGap:focus-visible {
+    border-color: var(--color-accent);
+    background: var(--color-accent-muted);
+    box-shadow: 0 0 0 3px var(--color-accent-muted);
+    outline: none;
+}
+
+.ttGapActive,
+.ttGapActive:hover {
+    border-style: solid;
+    border-color: var(--color-accent);
+    background: var(--color-accent-muted);
+}
+
+.ttGapLabel {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+    font-size: 0.5625rem;
+    font-weight: 700;
+    line-height: 1.25;
+    text-align: center;
+    opacity: 0;
+    transition: opacity var(--transition-fast);
+}
+
+.ttGap:hover .ttGapLabel,
+.ttGap:focus-visible .ttGapLabel,
+.ttGapActive .ttGapLabel {
+    opacity: 1;
+}
+
+.ttGapRange {
+    font-weight: 500;
+}
+
+/* While a result is previewed, the picked stretch keeps only its outline,
+   drawn above the preview so the two never hide each other. */
+.ttGapPreviewing,
+.ttGapPreviewing:hover {
+    z-index: 4;
+    background: transparent;
+    box-shadow: none;
+    pointer-events: none;
+}
+
+.ttGapPreviewing .ttGapLabel {
+    opacity: 0;
+}
+
+/* The previewed result, at its real time and length: a striped "pencilled
+   in" block, so it never reads as a class you already have. */
+.ttGhost {
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    z-index: 3;
+    border-radius: 5px;
+    padding: 3px 5px;
+    font-size: 0.5625rem;
+    font-weight: 600;
+    line-height: 1.3;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    border: 1.5px solid var(--text-primary);
+    color: var(--text-primary);
+    background:
+        repeating-linear-gradient(135deg, color-mix(in srgb, var(--text-primary) 9%, transparent) 0 6px, transparent 6px 12px),
+        var(--bg-secondary);
+    box-shadow: var(--shadow-lg);
+    pointer-events: none;
+    animation: ghostIn 160ms var(--ease-out-expo);
+}
+
+@keyframes ghostIn {
+    from { opacity: 0; transform: scale(0.96); }
+}
+
+.gapTip {
+    margin: 10px 16px 0;
+    padding: 8px 8px 8px 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-radius: var(--radius-md);
+    background: var(--color-accent-muted);
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
+}
+
+.gapTip span {
+    flex: 1;
+}
+
+.gapTip button {
+    border: none;
+    background: none;
+    font: inherit;
+    font-weight: 700;
+    color: var(--color-accent-dark);
+    padding: 8px 10px;
+    cursor: pointer;
+}
+
+.gapPanel {
+    margin: 14px 16px 4px;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    background: var(--bg-primary);
+    overflow: hidden;
+    box-shadow: var(--shadow-card);
+    animation: panelIn 220ms var(--ease-out-expo);
+}
+
+@keyframes panelIn {
+    from { opacity: 0; transform: translateY(-6px); }
+}
+
+.gapHeader {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 14px 14px 14px 16px;
+    background: var(--gradient-subtle), var(--bg-card);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.gapDayTile {
+    flex: none;
+    width: 52px;
+    height: 52px;
+    border-radius: var(--radius-md);
+    display: grid;
+    place-items: center;
+    background: var(--gradient-accent-vivid);
+    color: var(--color-primary-dark);
+    font-size: 0.9375rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    box-shadow: var(--shadow-accent);
+}
+
+.gapHeadText {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.gapTitle {
+    font-size: 1.125rem;
+    font-weight: 800;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+}
+
+.gapTitle span {
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+.gapSub {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8125rem;
+    color: var(--text-secondary);
+}
+
+.gapFree {
+    font-size: 0.6875rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    background: var(--color-accent-muted);
+    color: var(--color-accent-dark);
+}
+
+.gapClose {
+    flex: none;
+    align-self: flex-start;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius-sm);
+    border: none;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.gapClose:hover {
+    color: var(--text-primary);
+}
+
+.gapFilters {
+    display: flex;
+    gap: 6px;
+    padding: 12px 16px 0;
+    overflow-x: auto;
+}
+
+.gapChip {
+    flex: none;
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 6px 10px;
+    border-radius: var(--radius-full);
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.gapChip span {
+    margin-left: 2px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.gapChip:hover {
+    color: var(--text-primary);
+}
+
+.gapChipOn,
+.gapChipOn:hover {
+    background: var(--text-primary);
+    border-color: var(--text-primary);
+    color: var(--bg-secondary);
+}
+
+.gapChipOn span {
+    color: inherit;
+    opacity: 0.7;
+}
+
+.gapGrid {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 16px 16px;
+    max-height: 600px;
+    overflow-y: auto;
+}
+
+.gapSkeleton {
+    height: 180px;
+    border-radius: var(--radius-md);
+    background: linear-gradient(90deg, var(--bg-tertiary) 25%, var(--bg-card) 50%, var(--bg-tertiary) 75%);
+    background-size: 200% 100%;
+    animation: gapShimmer 1.2s linear infinite;
+}
+
+@keyframes gapShimmer {
+    to { background-position: -200% 0; }
+}
+
+.gapItem {
+    background: var(--bg-card);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    cursor: default;
+    transition: border-color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-fast);
+}
+
+.gapItem:hover {
+    box-shadow: var(--shadow-card-hover);
+}
+
+/* Outlined like its preview on the grid, so the two read as one thing. */
+.gapItemActive {
+    border-color: var(--text-primary);
+    box-shadow: 0 0 0 1px var(--text-primary), var(--shadow-card-hover);
+}
+
+.gapItemTaken {
+    opacity: 0.5;
+}
+
+.gapItemTop {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.gapItemId {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: var(--radius-xs);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+}
+
+.gapCat {
+    font-size: 0.625rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gapLen {
+    flex: none;
+    margin-left: auto;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: var(--radius-full);
+    background: var(--color-accent-muted);
+    color: var(--color-accent-dark);
+}
+
+.gapItemName {
+    font-size: 0.9375rem;
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--text-primary);
+    text-wrap: balance;
+}
+
+.gapItemMeta {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.gapSection {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+}
+
+.gapSecNum {
+    font-weight: 700;
+    color: var(--text-primary);
+}
+
+.gapSecTime {
+    font-variant-numeric: tabular-nums;
+}
+
+.gapSecProf {
+    flex-basis: 100%;
+    color: var(--text-muted);
+}
+
+.gapSeats {
+    padding: 1px 7px;
+    border-radius: var(--radius-full);
+    font-size: 0.6875rem;
+    font-weight: 600;
+}
+
+.gapMore {
+    color: var(--text-muted);
+    font-style: italic;
+}
+
+.gapNote {
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: #92400E;
+    background: rgba(245, 158, 11, 0.14);
+    border-radius: var(--radius-sm);
+    padding: 6px 8px;
+}
+
+[data-theme="dark"] .gapNote,
+[data-theme="black"] .gapNote {
+    color: #FBBF24;
+}
+
+.gapActions {
+    display: flex;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 2px;
+}
+
+.gapBtn {
+    flex: 1;
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 9px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-color);
+    background: var(--bg-card);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.gapBtn:hover {
+    color: var(--text-primary);
+    border-color: var(--text-muted);
+}
+
+.gapBtnPrimary,
+.gapBtnPrimary:hover {
+    border-color: transparent;
+    background: var(--gradient-accent-vivid);
+    color: var(--color-primary-dark);
+    font-weight: 700;
+    box-shadow: var(--shadow-accent);
+}
+
+.gapBtnDone,
+.gapBtnDone:hover {
+    color: var(--color-accent-dark);
+    border-color: var(--color-accent);
+    background: var(--color-accent-muted);
+    cursor: default;
+}
+
+.gapFoot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 0 16px 14px;
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+    text-align: center;
+}
+
+.gapAdded {
+    font-weight: 600;
+    color: var(--color-accent-dark);
+}
+
+.gapFoot button {
+    border: none;
+    background: none;
+    font: inherit;
+    font-weight: 700;
+    color: var(--color-accent-dark);
+    cursor: pointer;
+    padding: 0;
+}
+
+/* A day's name opens its free-time menu; the + shows on hover (always on
+   a touch screen, which has no hover). */
+.ttDayHeaderBtn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+    border: none;
+    font-family: inherit;
+    cursor: pointer;
+    transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.ttDayHeaderBtn:hover,
+.ttDayHeaderBtn:focus-visible,
+.ttDayHeaderOpen {
+    background: var(--color-accent-muted);
+    color: var(--color-accent-dark);
+    outline: none;
+}
+
+.ttDayPlus {
+    font-size: 0.75rem;
+    line-height: 1;
+    color: var(--color-accent-dark);
+    opacity: 0;
+    transition: opacity var(--transition-fast);
+}
+
+.ttColumn:hover .ttDayPlus,
+.ttDayHeaderBtn:focus-visible .ttDayPlus,
+.ttDayHeaderOpen .ttDayPlus {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .ttDayPlus { opacity: 1; }
+}
+
+.dayMenu {
+    position: fixed;
+    z-index: 1000;
+    width: 230px;
+    transform: translateX(-50%);
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-xl);
+    animation: dayMenuIn 160ms var(--ease-out-expo);
+}
+
+@keyframes dayMenuIn {
+    from { opacity: 0; transform: translate(-50%, -4px); }
+}
+
+.dayMenuTitle {
+    padding: 6px 10px 4px;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.dayMenuItem {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    padding: 8px 10px;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.dayMenuItem span {
+    font-size: 0.75rem;
+    color: var(--text-secondary);
+}
+
+.dayMenuItem strong {
+    font-size: 0.875rem;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.dayMenuItem:hover,
+.dayMenuItem:focus-visible {
+    background: var(--color-accent-muted);
+    outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dayMenu { animation: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ttGhost, .gapPanel, .gapSkeleton { animation: none; }
+}

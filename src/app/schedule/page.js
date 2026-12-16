@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { campusFilter } from '@/lib/campus';
+import { fetchAllRows } from '@/lib/supabase/fetchAll';
 import { seatStatus } from '@/lib/seats';
 import { useSemester } from '@/lib/SemesterContext';
 import { getGuest, setGuest, clearGuest, guestProfile, refuse } from '@/lib/guest';
@@ -123,6 +124,42 @@ function timeSlotsConflict(slotsA, slotsB) {
         }
     }
     return false;
+}
+
+// ===== FREE TIME =====
+
+// Shortest class there is: a free stretch under this can hold nothing.
+const MIN_GAP_MINUTES = 75;
+const GAP_CATEGORY_ORDER = ['Core', 'Major Elective', 'Support Elective', 'University Elective'];
+const GAP_CATEGORY_LABEL = {
+    'Core': 'Core',
+    'Major Elective': 'Major electives',
+    'Support Elective': 'Support electives',
+    'University Elective': 'University electives',
+};
+
+// 1501372 -> 3: the hundreds digit of the course number is its year.
+function courseLevel(courseId) {
+    const n = Number(String(courseId).slice(-3, -2));
+    return n >= 1 && n <= 6 ? n : null;
+}
+
+// Free stretches of one day between from and to (minutes), long enough for a class.
+function freeStretches(dayBlocks, from, to) {
+    const busy = [...dayBlocks].sort((a, b) => a.start - b.start);
+    const free = [];
+    let cursor = from;
+    for (const b of busy) {
+        if (b.start - cursor >= MIN_GAP_MINUTES) free.push({ start: cursor, end: b.start });
+        cursor = Math.max(cursor, b.end);
+    }
+    if (to - cursor >= MIN_GAP_MINUTES) free.push({ start: cursor, end: to });
+    return free;
+}
+
+function formatLength(minutes) {
+    const h = Math.floor(minutes / 60), m = minutes % 60;
+    return h ? `${h}h${m ? ` ${m}m` : ''}` : `${m}m`;
 }
 
 // ===== SCHEDULE ALGORITHM =====
@@ -494,6 +531,12 @@ function formatTimeShort(minutes) {
     return `${displayH} ${period}`;
 }
 
+// "2:00", "3:40": a time on the grid, where AM/PM is already plain.
+function formatClock(minutes) {
+    const h = Math.floor(minutes / 60);
+    return `${h > 12 ? h - 12 : h || 12}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
 // ===== MAIN COMPONENT =====
 
 export default function SchedulePage() {
@@ -613,10 +656,12 @@ export default function SchedulePage() {
         if (!selectedTerm) { setLinkMap({}); return; }
         let cancelled = false;
         (async () => {
-            const { data, error } = await supabase
+            // Paged: Fall alone has over 2000 links, past PostgREST's 1000-row cap.
+            const { data, error } = await fetchAllRows(() => supabase
                 .from('section_links')
                 .select('crn, linked_crn')
-                .eq('term_code', selectedTerm);
+                .eq('term_code', selectedTerm)
+                .order('crn').order('linked_crn'));
             if (cancelled) return;
             if (error || !data) { setLinkMap({}); return; }
             const map = {};
@@ -1268,6 +1313,139 @@ export default function SchedulePage() {
                 return next;
             });
         }
+    };
+
+    // ===== Fill a free time =====
+    // Everything a free-time search needs for this term, major and campus,
+    // loaded on the first search and reused after: the study plan's sections,
+    // course names, and prerequisites.
+    const gapPool = useRef(null);
+    const loadGapPool = async () => {
+        const key = `${selectedTerm}|${profile?.major}|${profile?.gender}`;
+        if (gapPool.current?.key === key) return gapPool.current;
+
+        const { data: plan } = await supabase
+            .from('major_courses').select('course_id, category').eq('major_code', profile.major);
+        const category = {};
+        for (const r of plan || []) {
+            // A course listed twice keeps its most required category.
+            const cur = category[r.course_id];
+            if (!cur || GAP_CATEGORY_ORDER.indexOf(r.category) < GAP_CATEGORY_ORDER.indexOf(cur)) category[r.course_id] = r.category;
+        }
+        const ids = Object.keys(category);
+        const chunks = [];
+        for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+
+        const [secParts, courseParts, ruleParts, prereqParts] = await Promise.all([
+            Promise.all(chunks.map(chunk => fetchAllRows(() => supabase
+                .from('sections').select('*')
+                .in('course_id', chunk)
+                .eq('term_code', selectedTerm).eq('is_active', true)
+                .or(campusFilter(profile?.gender))
+                .order('crn')))),
+            Promise.all(chunks.map(chunk => supabase
+                .from('courses').select('course_id, course_name, credit_hours').in('course_id', chunk))),
+            Promise.all(chunks.map(chunk => supabase
+                .from('course_major_rules').select('course_id, instructor, allowed_major').in('course_id', chunk))),
+            Promise.all(chunks.map(chunk => supabase
+                .from('course_prerequisites').select('course_id, required_course_id').in('course_id', chunk))),
+        ]);
+
+        const courses = {};
+        for (const { data } of courseParts) for (const c of data || []) {
+            courses[c.course_id] = { name: c.course_name, credits: c.credit_hours || 0 };
+        }
+
+        // The same instructor-by-major rule applyMajorRules applies to a cart course.
+        const norm = v => decodeHtmlEntities(String(v || '')).trim().toLowerCase();
+        const rules = {};
+        for (const { data } of ruleParts) for (const r of data || []) {
+            const entry = rules[r.course_id] || (rules[r.course_id] = { ruled: new Set(), allowed: new Set() });
+            entry.ruled.add(norm(r.instructor));
+            if (r.allowed_major === profile.major) entry.allowed.add(norm(r.instructor));
+        }
+        const sections = mapSectionsData(secParts.flatMap(part => part.data || [])).filter(sec => {
+            const r = rules[sec.course_id];
+            const instr = norm(sec.instructor);
+            return !r || !r.ruled.has(instr) || r.allowed.has(instr);
+        });
+
+        const prereqs = {};
+        for (const { data } of prereqParts) for (const r of data || []) {
+            const list = prereqs[r.course_id] || (prereqs[r.course_id] = []);
+            if (!list.includes(r.required_course_id)) list.push(r.required_course_id);
+        }
+        // Names for prerequisites outside the plan.
+        const missing = [...new Set(Object.values(prereqs).flat())].filter(id => !courses[id]);
+        if (missing.length) {
+            const { data } = await supabase.from('courses').select('course_id, course_name').in('course_id', missing.slice(0, 200));
+            for (const c of data || []) courses[c.course_id] = { name: c.course_name, credits: 0 };
+        }
+
+        gapPool.current = { key, category, courses, sections, prereqs };
+        return gapPool.current;
+    };
+
+    // Courses from the student's plan with a section that has a meeting on
+    // `day` inside start..end and clashes with nothing in `schedule`. One entry
+    // per course: its earliest fitting option, and how many others fit too.
+    const findCoursesForGap = async (day, start, end, schedule) => {
+        const pool = await loadGapPool();
+        const exclude = new Set([...selectedCourses.map(c => c.course_id), ...schedule.map(g => g.courseId)]);
+        const levels = schedule.map(g => courseLevel(g.courseId)).filter(Boolean).sort((a, b) => a - b);
+        const usual = levels.length ? levels[Math.floor(levels.length / 2)] : null;
+        const inSchedule = new Set(schedule.map(g => g.courseId));
+
+        const byCourse = {};
+        for (const sec of pool.sections) (byCourse[sec.course_id] = byCourse[sec.course_id] || []).push(sec);
+
+        const found = [];
+        for (const [cid, secs] of Object.entries(byCourse)) {
+            if (exclude.has(cid)) continue;
+            const startOnDay = g => Math.min(...g.slots.filter(sl => sl.day === day).map(sl => sl.start));
+            const fits = buildSectionGroups(secs, cid, linkMap)
+                .filter(g => g.slots.some(sl => sl.day === day && sl.start >= start && sl.end <= end)
+                    && schedule.every(sg => !groupConflicts(g, sg)))
+                .sort((a, b) => startOnDay(a) - startOnDay(b));
+            if (fits.length === 0) continue;
+
+            const level = courseLevel(cid);
+            const req = pool.prereqs[cid] || [];
+            const reqName = id => pool.courses[id]?.name || id;
+            const reqInSchedule = req.filter(id => inSchedule.has(id));
+            const notes = req.length ? [`Requires ${req.map(id => `${reqName(id)} (${id})`).join(' or ')}`] : [];
+
+            found.push({
+                courseId: cid,
+                name: pool.courses[cid]?.name || cid,
+                credits: pool.courses[cid]?.credits || 0,
+                category: pool.category[cid],
+                group: fits[0],
+                others: fits.length - 1,
+                notes,
+                sortKey: [
+                    GAP_CATEGORY_ORDER.indexOf(pool.category[cid]),
+                    reqInSchedule.length ? 1 : 0,
+                    usual && level ? Math.abs(level - usual) : 0,
+                    startOnDay(fits[0]),
+                ],
+            });
+        }
+        found.sort((a, b) => {
+            for (let i = 0; i < a.sortKey.length; i++) if (a.sortKey[i] !== b.sortKey[i]) return a.sortKey[i] - b.sortKey[i];
+            return a.courseId.localeCompare(b.courseId);
+        });
+        return found;
+    };
+
+    // Adds a course from a free-time search without clearing the schedules on
+    // screen, so the student can keep looking before generating again.
+    const addCourseFromGap = (course) => {
+        if (selectedCourses.find(c => c.course_id === course.course_id)) return true;
+        if (selectedCourses.length >= 8) { setError('You can add at most 8 courses to a schedule.'); return false; }
+        setSelectedCourses(prev => [...prev, course]);
+        fetchSectionsForCourse(course.course_id);
+        return true;
     };
 
     const addCourse = (course) => {
@@ -2199,6 +2377,9 @@ export default function SchedulePage() {
                                             courseCreditsMap={courseCreditsMap}
                                             selectedCourses={selectedCourses}
                                             onSave={isSaved || profile.isGuest ? null : (name) => handleSaveSchedule(result, name)}
+                                            findCoursesForGap={profile.major ? findCoursesForGap : null}
+                                            onAddCourse={addCourseFromGap}
+                                            showGapTip={idx === 0}
                                             guest={profile.isGuest}
                                             onUnsave={isSaved ? () => handleDeleteSavedSchedule(dbId) : null}
                                             isSaved={isSaved}
@@ -2247,8 +2428,74 @@ export default function SchedulePage() {
 
 // ===== SCHEDULE CARD COMPONENT =====
 
-function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedCourses, onSave, onUnsave, isSaved, initiallyCollapsed = false, isSavingSchedule = false, guest = false }) {
+const TAKEN_KEY = 'coursemate_taken_courses';
+const GAP_TIP_KEY = 'coursemate_gap_tip_seen';
+
+function readTaken() {
+    try { return JSON.parse(localStorage.getItem(TAKEN_KEY)) || []; } catch { return []; }
+}
+
+function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedCourses, onSave, onUnsave, isSaved, initiallyCollapsed = false, isSavingSchedule = false, guest = false, findCoursesForGap = null, onAddCourse = null, showGapTip = false }) {
     const { schedule, score, warnings } = result;
+    // Fill a free time: the stretch picked, what fits it, and the result whose
+    // block is previewed on the grid (hover on desktop, tap on a phone).
+    const [gap, setGap] = useState(null);
+    const [gapResults, setGapResults] = useState(null);
+    const [gapLoading, setGapLoading] = useState(false);
+    const [preview, setPreview] = useState(null);
+    const [gapFilter, setGapFilter] = useState('all');
+    const [taken, setTaken] = useState([]);
+    const [showTaken, setShowTaken] = useState(false);
+    const [added, setAdded] = useState([]);
+    const [tipOpen, setTipOpen] = useState(false);
+    useEffect(() => {
+        setTaken(readTaken());
+        if (showGapTip && findCoursesForGap) setTipOpen(!localStorage.getItem(GAP_TIP_KEY));
+    }, [showGapTip, findCoursesForGap]);
+    const dismissTip = () => { setTipOpen(false); localStorage.setItem(GAP_TIP_KEY, '1'); };
+
+    // The day menu: before, between and after that day's classes.
+    const [dayMenu, setDayMenu] = useState(null);
+    useEffect(() => {
+        if (!dayMenu) return undefined;
+        const close = () => setDayMenu(null);
+        const onKey = (e) => { if (e.key === 'Escape') close(); };
+        const onDown = (e) => { if (!e.target.closest('[data-day-menu]')) close(); };
+        window.addEventListener('scroll', close, true);
+        window.addEventListener('resize', close);
+        document.addEventListener('keydown', onKey);
+        document.addEventListener('mousedown', onDown);
+        return () => {
+            window.removeEventListener('scroll', close, true);
+            window.removeEventListener('resize', close);
+            document.removeEventListener('keydown', onKey);
+            document.removeEventListener('mousedown', onDown);
+        };
+    }, [dayMenu]);
+
+    const pickGap = async (day, start, end) => {
+        dismissTip();
+        if (gap && gap.day === day && gap.start === start && gap.end === end) { setGap(null); setGapResults(null); return; }
+        setGap({ day, start, end });
+        setGapResults(null);
+        setPreview(null);
+        setGapFilter('all');
+        setGapLoading(true);
+        try {
+            setGapResults(await findCoursesForGap(day, start, end, schedule));
+        } catch (err) {
+            console.error('Free time search failed:', err);
+            setGapResults([]);
+        } finally {
+            setGapLoading(false);
+        }
+    };
+
+    const toggleTaken = (courseId) => {
+        const next = taken.includes(courseId) ? taken.filter(id => id !== courseId) : [...taken, courseId];
+        setTaken(next);
+        localStorage.setItem(TAKEN_KEY, JSON.stringify(next));
+    };
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [cardOpen, setCardOpen] = useState(!initiallyCollapsed);
     const [exporting, setExporting] = useState(false);
@@ -2294,16 +2541,18 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
         });
     });
 
+    if (blocks.length === 0) return null;
+    // The grid also spans every free-time result, so a previewed block (a
+    // linked lab at 9:00, say) is drawn at its real time, never clipped.
+    const spanned = [...blocks, ...(gapResults || []).flatMap(r => r.group.slots)];
+
     // Find which days are used
-    const usedDays = [...new Set(blocks.map(b => b.day))];
-    const days = ALL_DAYS.filter(d => usedDays.includes(d));
-    if (days.length === 0) return null;
+    const usedDays = new Set(spanned.map(b => b.day));
+    const days = ALL_DAYS.filter(d => usedDays.has(d));
 
     // Find time range
-    const minTime = Math.min(...blocks.map(b => b.start));
-    const maxTime = Math.max(...blocks.map(b => b.end));
-    const startHour = Math.floor(minTime / 60);
-    const endHour = Math.ceil(maxTime / 60);
+    const startHour = Math.floor(Math.min(...spanned.map(b => b.start)) / 60);
+    const endHour = Math.ceil(Math.max(...spanned.map(b => b.end)) / 60);
     const totalMinutes = (endHour - startHour) * 60;
 
     // Hour labels
@@ -2313,6 +2562,38 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
     const HEADER_HEIGHT = 28;
     const PX_PER_MIN = 0.8; // scale factor
     const gridHeight = totalMinutes * PX_PER_MIN;
+
+    // Free stretches inside the grid that a class could fit in.
+    const gapsByDay = {};
+    if (findCoursesForGap) {
+        for (const day of days) {
+            gapsByDay[day] = freeStretches(blocks.filter(b => b.day === day), startHour * 60, endHour * 60);
+        }
+    }
+    // Up to three hours before the first class (not before 8:00, when
+    // classes start), the gaps between, and up to three hours after the last
+    // (not past 10 PM). None of it needs room on the grid.
+    const dayOptions = (day) => {
+        const dayBlocks = blocks.filter(b => b.day === day);
+        if (!findCoursesForGap || dayBlocks.length === 0) return [];
+        const first = Math.min(...dayBlocks.map(b => b.start));
+        const last = Math.max(...dayBlocks.map(b => b.end));
+        const opts = [];
+        const from = Math.max(8 * 60, first - 180);
+        if (first - from >= MIN_GAP_MINUTES) opts.push({ label: 'Before your first class', start: from, end: first });
+        for (const g of freeStretches(dayBlocks, first, last)) opts.push({ label: 'Between classes', ...g });
+        const to = Math.min(last + 180, 22 * 60);
+        if (to - last >= MIN_GAP_MINUTES) opts.push({ label: 'After your last class', start: last, end: to });
+        return opts;
+    };
+    const previewResult = gapResults?.find(r => r.courseId === preview);
+    const shownResults = (gapResults || []).filter(r => showTaken || !taken.includes(r.courseId));
+    const hiddenCount = (gapResults || []).filter(r => taken.includes(r.courseId)).length;
+    const fitCount = (gapResults || []).length - hiddenCount;
+    const categoryCounts = GAP_CATEGORY_ORDER
+        .map(cat => [cat, shownResults.filter(r => r.category === cat).length])
+        .filter(([, n]) => n > 0);
+    const visibleResults = shownResults.filter(r => gapFilter === 'all' || r.category === gapFilter);
 
     const colors = ['#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', '#EC4899', '#14B8A6', '#F97316'];
     const bgColors = [
@@ -2481,7 +2762,25 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                         <div className={styles.ttColumns}>
                             {days.map(day => (
                                 <div key={day} className={styles.ttColumn}>
-                                    <div className={styles.ttDayHeader}>{day}</div>
+                                    {dayOptions(day).length > 0 ? (
+                                        <button
+                                            type="button"
+                                            data-day-menu
+                                            className={`${styles.ttDayHeader} ${styles.ttDayHeaderBtn} ${dayMenu?.day === day ? styles.ttDayHeaderOpen : ''}`}
+                                            aria-haspopup="menu"
+                                            aria-expanded={dayMenu?.day === day}
+                                            aria-label={`Find a course on ${day}`}
+                                            onClick={(e) => {
+                                                if (dayMenu?.day === day) { setDayMenu(null); return; }
+                                                const r = e.currentTarget.getBoundingClientRect();
+                                                setDayMenu({ day, top: r.bottom + 6, left: Math.min(Math.max(r.left + r.width / 2, 120), window.innerWidth - 120) });
+                                            }}
+                                        >
+                                            {day}<span className={styles.ttDayPlus} aria-hidden="true">+</span>
+                                        </button>
+                                    ) : (
+                                        <div className={styles.ttDayHeader}>{day}</div>
+                                    )}
                                     <div className={styles.ttDayBody} style={{ height: gridHeight }}>
                                         {/* Hour grid lines */}
                                         {hours.slice(0, -1).map(h => (
@@ -2527,12 +2826,187 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                                                     </div>
                                                 );
                                             })}
+
+                                        {/* Free time: invisible until hovered (or tapped). */}
+                                        {(gapsByDay[day] || []).map(g => {
+                                            const active = gap && gap.day === day && gap.start === g.start && gap.end === g.end;
+                                            return (
+                                                <button
+                                                    key={`gap-${g.start}`}
+                                                    type="button"
+                                                    className={`${styles.ttGap} ${active ? styles.ttGapActive : ''} ${active && previewResult ? styles.ttGapPreviewing : ''}`}
+                                                    style={{ top: (g.start - startHour * 60) * PX_PER_MIN, height: (g.end - g.start) * PX_PER_MIN }}
+                                                    onClick={() => pickGap(day, g.start, g.end)}
+                                                    aria-label={`Find a course for ${day} ${formatTime(g.start)} to ${formatTime(g.end)}`}
+                                                    aria-pressed={!!active}
+                                                >
+                                                    <span className={styles.ttGapLabel}>
+                                                        <span>+ Find a course</span>
+                                                        <span className={styles.ttGapRange}>{formatClock(g.start)}-{formatClock(g.end)}</span>
+                                                    </span>
+                                                </button>
+                                            );
+                                        })}
+
+                                        {previewResult && previewResult.group.slots.filter(sl => sl.day === day).map(sl => (
+                                            <div
+                                                key={`ghost-${sl.start}`}
+                                                className={styles.ttGhost}
+                                                style={{ top: (sl.start - startHour * 60) * PX_PER_MIN, height: (sl.end - sl.start) * PX_PER_MIN }}
+                                            >
+                                                <span className={styles.ttBlockCourse}>{previewResult.courseId}</span>
+                                                <span>{formatClock(sl.start)}-{formatClock(sl.end)}</span>
+                                            </div>
+                                        ))}
                                     </div>
                                 </div>
                             ))}
                         </div>
                     </div>
                 </div>
+
+                {dayMenu && createPortal(
+                    <div data-day-menu role="menu" className={styles.dayMenu} style={{ top: dayMenu.top, left: dayMenu.left }}>
+                        <div className={styles.dayMenuTitle}>Find a course on {dayMenu.day}</div>
+                        {dayOptions(dayMenu.day).map(o => (
+                            <button
+                                key={o.start}
+                                type="button"
+                                role="menuitem"
+                                className={styles.dayMenuItem}
+                                onClick={() => {
+                                    setDayMenu(null);
+                                    if (!(gap && gap.day === dayMenu.day && gap.start === o.start && gap.end === o.end)) pickGap(dayMenu.day, o.start, o.end);
+                                }}
+                            >
+                                <span>{o.label}</span>
+                                <strong>{formatTime(o.start)} to {formatTime(o.end)}</strong>
+                            </button>
+                        ))}
+                    </div>,
+                    document.body,
+                )}
+
+                {tipOpen && (
+                    <div className={styles.gapTip}>
+                        <span>New: tap a day to find a course before, between or after your classes.</span>
+                        <button type="button" onClick={dismissTip}>Got it</button>
+                    </div>
+                )}
+
+                {gap && (
+                    <div className={styles.gapPanel}>
+                        <div className={styles.gapHeader}>
+                            <div className={styles.gapDayTile} aria-hidden="true">{gap.day}</div>
+                            <div className={styles.gapHeadText}>
+                                <div className={styles.gapTitle}>
+                                    {formatTime(gap.start)} <span>to</span> {formatTime(gap.end)}
+                                </div>
+                                <div className={styles.gapSub}>
+                                    <span className={styles.gapFree}>{formatLength(gap.end - gap.start)} free</span>
+                                    {gapLoading ? 'Looking through your study plan...'
+                                        : fitCount > 0
+                                            ? `${fitCount} course${fitCount === 1 ? '' : 's'} from your plan fit here`
+                                            : 'Nothing from your study plan fits here'}
+                                </div>
+                            </div>
+                            <button type="button" className={styles.gapClose} onClick={() => { setGap(null); setGapResults(null); setPreview(null); }} aria-label="Close">×</button>
+                        </div>
+
+                        {gapLoading && (
+                            <div className={styles.gapGrid}>
+                                {[0, 1, 2].map(i => <div key={i} className={styles.gapSkeleton} />)}
+                            </div>
+                        )}
+
+                        {!gapLoading && categoryCounts.length > 1 && (
+                            <div className={styles.gapFilters} role="group" aria-label="Show">
+                                {[['all', shownResults.length], ...categoryCounts].map(([cat, n]) => (
+                                    <button
+                                        key={cat}
+                                        type="button"
+                                        className={`${styles.gapChip} ${gapFilter === cat ? styles.gapChipOn : ''}`}
+                                        aria-pressed={gapFilter === cat}
+                                        onClick={() => setGapFilter(cat)}
+                                    >
+                                        {cat === 'all' ? 'All' : GAP_CATEGORY_LABEL[cat] || cat} <span>{n}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+
+                        {!gapLoading && visibleResults.length > 0 && (
+                            <div className={styles.gapGrid}>
+                                {visibleResults.map(r => {
+                                    const isTaken = taken.includes(r.courseId);
+                                    const isAdded = added.includes(r.courseId) || selectedCourses.some(c => c.course_id === r.courseId);
+                                    const inGap = r.group.slots.filter(sl => sl.day === gap.day && sl.start >= gap.start && sl.end <= gap.end);
+                                    const main = inGap[0];
+                                    return (
+                                        <div
+                                            key={r.courseId}
+                                            className={`${styles.gapItem} ${preview === r.courseId ? styles.gapItemActive : ''} ${isTaken ? styles.gapItemTaken : ''}`}
+                                            onMouseEnter={() => setPreview(r.courseId)}
+                                            onMouseLeave={() => setPreview(p => (p === r.courseId ? null : p))}
+                                            onClick={() => setPreview(r.courseId)}
+                                        >
+                                            <div className={styles.gapItemTop}>
+                                                <span className={styles.gapItemId}>{r.courseId}</span>
+                                                <span className={styles.gapCat}>{GAP_CATEGORY_LABEL[r.category] || r.category}</span>
+                                                <span className={styles.gapLen}>{formatLength(main.end - main.start)}</span>
+                                            </div>
+                                            <div className={styles.gapItemName}>{r.name}</div>
+
+                                            <div className={styles.gapItemMeta}>
+                                                {r.group.sections.map(sec => {
+                                                    const seats = seatStatus(sec);
+                                                    return (
+                                                        <div key={sec.crn} className={styles.gapSection}>
+                                                            <span className={styles.gapSecNum}>{sec.section_num}</span>
+                                                            <span className={styles.gapSecTime}>{sec.class_time}</span>
+                                                            {seats && <span className={`${styles.gapSeats} ${styles[`seats_${seats.tone}`]}`}>{seats.detail}</span>}
+                                                            {sec.instructor && <span className={styles.gapSecProf}>{sec.instructor}</span>}
+                                                        </div>
+                                                    );
+                                                })}
+                                                {r.others > 0 && <span className={styles.gapMore}>+ {r.others} more section{r.others === 1 ? '' : 's'} fit here too</span>}
+                                            </div>
+                                            {r.notes.map(n => <div key={n} className={styles.gapNote}>{n}</div>)}
+                                            <div className={styles.gapActions}>
+                                                <button type="button" className={styles.gapBtn} onClick={(e) => { e.stopPropagation(); toggleTaken(r.courseId); }}>
+                                                    {isTaken ? 'Not taken' : "I've taken this"}
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className={`${styles.gapBtn} ${isAdded ? styles.gapBtnDone : styles.gapBtnPrimary}`}
+                                                    disabled={isAdded}
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        if (onAddCourse({ course_id: r.courseId, name: r.name, credit_hours: r.credits })) setAdded(a => [...a, r.courseId]);
+                                                    }}
+                                                >
+                                                    {isAdded ? 'In your cart' : '+ Add to cart'}
+                                                </button>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+
+                        {!gapLoading && (hiddenCount > 0 || added.length > 0) && (
+                            <div className={styles.gapFoot}>
+                                {added.length > 0 && <span className={styles.gapAdded}>Added to your cart. Generate again to fit it into your schedules.</span>}
+                                {hiddenCount > 0 && (
+                                    <span>
+                                        {hiddenCount} you marked as taken {hiddenCount === 1 ? 'is' : 'are'} {showTaken ? 'shown' : 'hidden'}.{' '}
+                                        <button type="button" onClick={() => setShowTaken(v => !v)}>{showTaken ? 'Hide' : 'Show'}</button>
+                                    </span>
+                                )}
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 {/* Section details (collapsible) */}
                 <div
