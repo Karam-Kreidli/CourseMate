@@ -2875,7 +2875,6 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                                 {visibleResults.map(r => {
                                     const isTaken = taken.includes(r.courseId);
                                     const isAdded = added.includes(r.courseId) || selectedCourses.some(c => c.course_id === r.courseId);
-                                    const span = gap.end - gap.start;
                                     const inGap = r.group.slots.filter(sl => sl.day === gap.day && sl.start >= gap.start && sl.end <= gap.end);
                                     const main = inGap[0];
                                     return (
@@ -2892,22 +2891,6 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                                                 <span className={styles.gapLen}>{formatLength(main.end - main.start)}</span>
                                             </div>
                                             <div className={styles.gapItemName}>{r.name}</div>
-
-                                            {/* Where in the free time it sits. */}
-                                            <div className={styles.gapTrack} aria-hidden="true">
-                                                {inGap.map(sl => (
-                                                    <span
-                                                        key={sl.start}
-                                                        className={styles.gapTrackFill}
-                                                        style={{ left: `${((sl.start - gap.start) / span) * 100}%`, width: `${((sl.end - sl.start) / span) * 100}%` }}
-                                                    />
-                                                ))}
-                                            </div>
-                                            <div className={styles.gapTrackLabels}>
-                                                <span>{formatClock(gap.start)}</span>
-                                                <strong>{gap.day} {formatClock(main.start)}-{formatClock(main.end)}</strong>
-                                                <span>{formatClock(gap.end)}</span>
-                                            </div>
 
                                             <div className={styles.gapItemMeta}>
                                                 {r.group.sections.map(sec => {
