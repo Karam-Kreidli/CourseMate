@@ -2093,10 +2093,6 @@
     text-align: center;
 }
 
-.gapAdded {
-    font-weight: 600;
-    color: var(--color-accent-dark);
-}
 
 .gapFoot button {
     border: none;

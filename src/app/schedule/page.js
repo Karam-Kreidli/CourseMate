@@ -1438,15 +1438,23 @@ export default function SchedulePage() {
         return found;
     };
 
-    // Adds a course from a free-time search without clearing the schedules on
-    // screen, so the student can keep looking before generating again.
-    const addCourseFromGap = (course) => {
-        if (selectedCourses.find(c => c.course_id === course.course_id)) return true;
-        if (selectedCourses.length >= 8) { setError('You can add at most 8 courses to a schedule.'); return false; }
+    // Adds a course from a free-time search, then generates again once its
+    // sections are loaded, with the schedule it was picked on (plus the
+    // section picked) shown first.
+    const [regenAfterAdd, setRegenAfterAdd] = useState(null);
+    const addCourseFromGap = (course, focus) => {
+        if (selectedCourses.length >= 8) { setError('You can add at most 8 courses to a schedule.'); return; }
         setSelectedCourses(prev => [...prev, course]);
         fetchSectionsForCourse(course.course_id);
-        return true;
+        setRegenAfterAdd({ courseId: course.course_id, focus });
     };
+    useEffect(() => {
+        if (!regenAfterAdd || !allSections[regenAfterAdd.courseId]) return;
+        if (!selectedCourses.some(c => c.course_id === regenAfterAdd.courseId)) return;
+        setRegenAfterAdd(null);
+        handleGenerate(regenAfterAdd.focus);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [regenAfterAdd, allSections, selectedCourses]);
 
     const addCourse = (course) => {
         if (selectedCourses.find(c => c.course_id === course.course_id)) return;
@@ -1636,7 +1644,8 @@ export default function SchedulePage() {
             .sort((a, b) => a.section_num.localeCompare(b.section_num));
     };
 
-    const handleGenerate = () => {
+    // focus (from a free-time add): a schedule to show first, as it is.
+    const handleGenerate = (focus) => {
         setError('');
         if (selectedCourses.length === 0) { setError('Please add at least one course'); return; }
 
@@ -1737,6 +1746,14 @@ export default function SchedulePage() {
                     allScored = allScored.slice(0, 100);
                 }
 
+                if (focus?.schedule) {
+                    // It may be missing (the search stops at 100, and doesn't
+                    // apply the time preferences), so it goes in as it is.
+                    const want = getScheduleSignature(focus.schedule);
+                    const i = allScored.findIndex(r => getScheduleSignature(r.schedule) === want);
+                    const mine = i >= 0 ? allScored.splice(i, 1)[0] : { schedule: focus.schedule, score: focus.score, warnings: [] };
+                    allScored = [{ ...mine, addedNote: focus.note }, ...allScored];
+                }
                 setResults(allScored);
                 setSavedScheduleIdx(null);
                 setShowAlternatives(false);
@@ -2350,7 +2367,7 @@ export default function SchedulePage() {
 
                     {/* Generate Button — hidden when results showing */}
                     {selectedCourses.length > 0 && !results && (
-                        <button className={styles.generateBtn} onClick={handleGenerate} disabled={generating || loadingCourseIds.size > 0} style={loadingCourseIds.size > 0 ? { opacity: 0.7, cursor: 'not-allowed' } : {}}>
+                        <button className={styles.generateBtn} onClick={() => handleGenerate()} disabled={generating || loadingCourseIds.size > 0} style={loadingCourseIds.size > 0 ? { opacity: 0.7, cursor: 'not-allowed' } : {}}>
                             {generating ? <span className={styles.spinner}></span> : (loadingCourseIds.size > 0 ? 'Loading course data...' : 'Generate Schedules')}
                         </button>
                     )}
@@ -2446,7 +2463,6 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
     const [gapFilter, setGapFilter] = useState('all');
     const [taken, setTaken] = useState([]);
     const [showTaken, setShowTaken] = useState(false);
-    const [added, setAdded] = useState([]);
     const [tipOpen, setTipOpen] = useState(false);
     useEffect(() => {
         setTaken(readTaken());
@@ -2741,6 +2757,8 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                     );
                 })()}
 
+                {result.addedNote && <div className={styles.xorSelectedInfo}>{result.addedNote}</div>}
+
                 {warnings.length > 0 && (
                     <div className={styles.prefWarnings}>
                         {warnings.map((w, i) => <span key={i} className={styles.prefWarning}>{w}</span>)}
@@ -2939,7 +2957,7 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                             <div className={styles.gapGrid}>
                                 {visibleResults.map(r => {
                                     const isTaken = taken.includes(r.courseId);
-                                    const isAdded = added.includes(r.courseId) || selectedCourses.some(c => c.course_id === r.courseId);
+                                    const isAdded = selectedCourses.some(c => c.course_id === r.courseId);
                                     const inGap = r.group.slots.filter(sl => sl.day === gap.day && sl.start >= gap.start && sl.end <= gap.end);
                                     const main = inGap[0];
                                     return (
@@ -2982,7 +3000,10 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                                                     disabled={isAdded}
                                                     onClick={(e) => {
                                                         e.stopPropagation();
-                                                        if (onAddCourse({ course_id: r.courseId, name: r.name, credit_hours: r.credits })) setAdded(a => [...a, r.courseId]);
+                                                        onAddCourse(
+                                                            { course_id: r.courseId, name: r.name, credit_hours: r.credits },
+                                                            { schedule: [...schedule, r.group], score, note: `Added ${r.name} (${r.courseId})` },
+                                                        );
                                                     }}
                                                 >
                                                     {isAdded ? 'In your cart' : '+ Add to cart'}
@@ -2994,9 +3015,8 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                             </div>
                         )}
 
-                        {!gapLoading && (hiddenCount > 0 || added.length > 0) && (
+                        {!gapLoading && hiddenCount > 0 && (
                             <div className={styles.gapFoot}>
-                                {added.length > 0 && <span className={styles.gapAdded}>Added to your cart. Generate again to fit it into your schedules.</span>}
                                 {hiddenCount > 0 && (
                                     <span>
                                         {hiddenCount} you marked as taken {hiddenCount === 1 ? 'is' : 'are'} {showTaken ? 'shown' : 'hidden'}.{' '}
