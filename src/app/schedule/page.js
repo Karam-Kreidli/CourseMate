@@ -1097,8 +1097,14 @@ export default function SchedulePage() {
         setLoadingCourseIds(prev => new Set([...prev, courseId]));
         const prof = profileOverride || profile;
         const campusFilterFor = campusFilter(prof?.gender);
+        // The cart is restored before the semester context loads, so fall back
+        // to the saved term like the restore does. Never query without a term:
+        // that mixes every semester's sections into the cart. With none yet,
+        // the selectedTerm effect fetches once it arrives.
+        const term = selectedTerm || localStorage.getItem('selectedTerm');
 
         try {
+            if (!term) return;
             // Handle Department Electives
             if (courseId.startsWith('BASKET_DEPT')) {
                 if (!prof?.major) {
@@ -1144,7 +1150,7 @@ export default function SchedulePage() {
                     .in('course_id', electiveIds)
                     .or(campusFilterFor).eq('is_active', true)
                     .order('section_num');
-                if (selectedTerm) electiveQuery = electiveQuery.eq('term_code', selectedTerm);
+                electiveQuery = electiveQuery.eq('term_code', term);
                 const { data } = await electiveQuery;
 
                 setAllSections(prev => ({ ...prev, [courseId]: mapSectionsData(data) || [] })); // Assign to specific slot
@@ -1194,7 +1200,7 @@ export default function SchedulePage() {
                     .in('course_id', electiveIds)
                     .or(campusFilterFor).eq('is_active', true)
                     .order('section_num');
-                if (selectedTerm) supportQuery = supportQuery.eq('term_code', selectedTerm);
+                supportQuery = supportQuery.eq('term_code', term);
                 const { data } = await supportQuery;
 
                 setAllSections(prev => ({ ...prev, [courseId]: mapSectionsData(data) || [] }));
@@ -1241,7 +1247,7 @@ export default function SchedulePage() {
                     .in('course_id', courseIds)
                     .or(campusFilterFor).eq('is_active', true)
                     .order('section_num');
-                if (selectedTerm) basketQuery = basketQuery.eq('term_code', selectedTerm);
+                basketQuery = basketQuery.eq('term_code', term);
                 const { data } = await basketQuery;
 
                 setAllSections(prev => ({ ...prev, [courseId]: mapSectionsData(data) || [] }));
@@ -1251,7 +1257,7 @@ export default function SchedulePage() {
             let regularQuery = supabase
                 .from('sections').select('*').eq('course_id', courseId)
                 .or(campusFilterFor).eq('is_active', true).order('section_num');
-            if (selectedTerm) regularQuery = regularQuery.eq('term_code', selectedTerm);
+            regularQuery = regularQuery.eq('term_code', term);
             const { data } = await regularQuery;
             const mapped = await applyMajorRules(courseId, mapSectionsData(data) || [], prof);
             setAllSections(prev => ({ ...prev, [courseId]: mapped }));
