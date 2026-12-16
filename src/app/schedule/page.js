@@ -130,6 +130,8 @@ function timeSlotsConflict(slotsA, slotsB) {
 
 // Shortest class there is: a free stretch under this can hold nothing.
 const MIN_GAP_MINUTES = 75;
+// The break left between two classes.
+const CLASS_BREAK = 15;
 const GAP_CATEGORY_ORDER = ['Core', 'Major Elective', 'Support Elective', 'University Elective'];
 const GAP_CATEGORY_LABEL = {
     'Core': 'Core',
@@ -2580,28 +2582,32 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
     const gridHeight = totalMinutes * PX_PER_MIN;
 
     // Free stretches inside the grid that a class could fit in.
-    const gapsByDay = {};
-    if (findCoursesForGap) {
-        for (const day of days) {
-            gapsByDay[day] = freeStretches(blocks.filter(b => b.day === day), startHour * 60, endHour * 60);
-        }
-    }
-    // Up to three hours before the first class (not before 8:00, when
-    // classes start), the gaps between, and up to three hours after the last
-    // (not past 10 PM). None of it needs room on the grid.
+    // A day's free times: up to three hours before the first class (not
+    // before 8:00, when classes start), the gaps between, and up to three
+    // hours after the last (not past 10 PM). Each range leaves the usual
+    // 15-minute break next to a class, so 8:00 to 10:45 before an 11:00 one.
+    // box is the free space it covers on the grid.
     const dayOptions = (day) => {
         const dayBlocks = blocks.filter(b => b.day === day);
         if (!findCoursesForGap || dayBlocks.length === 0) return [];
         const first = Math.min(...dayBlocks.map(b => b.start));
         const last = Math.max(...dayBlocks.map(b => b.end));
         const opts = [];
-        const from = Math.max(8 * 60, first - 180);
-        if (first - from >= MIN_GAP_MINUTES) opts.push({ label: 'Before your first class', start: from, end: first });
-        for (const g of freeStretches(dayBlocks, first, last)) opts.push({ label: 'Between classes', ...g });
-        const to = Math.min(last + 180, 22 * 60);
-        if (to - last >= MIN_GAP_MINUTES) opts.push({ label: 'After your last class', start: last, end: to });
+        const add = (label, start, end, boxStart, boxEnd) => {
+            if (end - start >= MIN_GAP_MINUTES) opts.push({ label, start, end, boxStart, boxEnd });
+        };
+        add('Before your first class', Math.max(8 * 60, first - 180), first - CLASS_BREAK, -Infinity, first);
+        for (const g of freeStretches(dayBlocks, first, last)) add('Between classes', g.start + CLASS_BREAK, g.end - CLASS_BREAK, g.start, g.end);
+        add('After your last class', last + CLASS_BREAK, Math.min(last + 180, 22 * 60), last, Infinity);
         return opts;
     };
+    // The same free times, where they have room on the grid to be clicked.
+    const gapsByDay = {};
+    for (const day of days) {
+        gapsByDay[day] = dayOptions(day)
+            .map(o => ({ ...o, top: Math.max(o.boxStart, startHour * 60), bottom: Math.min(o.boxEnd, endHour * 60) }))
+            .filter(o => o.bottom - o.top >= MIN_GAP_MINUTES);
+    }
     const previewResult = gapResults?.find(r => r.courseId === preview);
     const shownResults = (gapResults || []).filter(r => showTaken || !taken.includes(r.courseId));
     const hiddenCount = (gapResults || []).filter(r => taken.includes(r.courseId)).length;
@@ -2853,7 +2859,7 @@ function ScheduleCard({ result, rank, courseNameMap, courseCreditsMap, selectedC
                                                     key={`gap-${g.start}`}
                                                     type="button"
                                                     className={`${styles.ttGap} ${active ? styles.ttGapActive : ''} ${active && previewResult ? styles.ttGapPreviewing : ''}`}
-                                                    style={{ top: (g.start - startHour * 60) * PX_PER_MIN, height: (g.end - g.start) * PX_PER_MIN }}
+                                                    style={{ top: (g.top - startHour * 60) * PX_PER_MIN, height: (g.bottom - g.top) * PX_PER_MIN }}
                                                     onClick={() => pickGap(day, g.start, g.end)}
                                                     aria-label={`Find a course for ${day} ${formatTime(g.start)} to ${formatTime(g.end)}`}
                                                     aria-pressed={!!active}
