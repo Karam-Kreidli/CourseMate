@@ -1449,6 +1449,26 @@ export default function SchedulePage() {
             .sort((a, b) => a.section_num.localeCompare(b.section_num));
     };
 
+    // A course added by name counts as one of the elective slots it belongs
+    // to, so "Data Mining" plus "Department Elective 1" means Data Mining fills
+    // that slot. Without this the slot needs a second, different elective, and
+    // every schedule disappears when none fits beside the first. An XOR course
+    // may not end up in the schedule, so it fills nothing.
+    const coursesToSchedule = () => {
+        const named = selectedCourses
+            .filter(c => !c.course_id.startsWith('BASKET_') && !xorCourseIds.has(c.course_id))
+            .map(c => c.course_id);
+        const used = new Set();
+        return selectedCourses.filter(c => {
+            if (!c.course_id.startsWith('BASKET_')) return true;
+            const offered = new Set((allSections[c.course_id] || []).map(s => s.course_id));
+            const filler = named.find(id => offered.has(id) && !used.has(id));
+            if (!filler) return true;
+            used.add(filler);
+            return false;
+        });
+    };
+
     const handleGenerate = () => {
         setError('');
         if (selectedCourses.length === 0) { setError('Please add at least one course'); return; }
@@ -1492,8 +1512,9 @@ export default function SchedulePage() {
                 }
 
                 // Split courses into normal and XOR
-                const activeXor = selectedCourses.filter(c => xorCourseIds.has(c.course_id));
-                const normalCourses = selectedCourses.filter(c => !xorCourseIds.has(c.course_id));
+                const courses = coursesToSchedule();
+                const activeXor = courses.filter(c => xorCourseIds.has(c.course_id));
+                const normalCourses = courses.filter(c => !xorCourseIds.has(c.course_id));
 
                 // Build groups for normal courses
                 const baseCourseGroups = {};
@@ -1589,7 +1610,7 @@ export default function SchedulePage() {
 
                 const courseNames = {};
                 const allCourseGroups = {};
-                for (const c of selectedCourses) {
+                for (const c of coursesToSchedule()) {
                     courseNames[c.course_id] = c.name;
                     const groups = buildGroupsForCourse(c);
                     if (groups.length > 0) {
