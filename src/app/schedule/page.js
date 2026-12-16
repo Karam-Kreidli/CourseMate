@@ -272,7 +272,10 @@ function generateSchedules(courseGroups, prefs, courseNames) {
             if (cid.startsWith('BASKET_')) {
                 const prefsKey = cid.startsWith('BASKET_DEPT_') ? 'BASKET_DEPT' : cid;
                 if (prefs.hardElectiveFilter?.[prefsKey]) {
-                    const preferred = prefs.preferredElectives?.[prefsKey] || [];
+                    // Only preferences the slot can still take: one ticked before
+                    // the course was added to the cart on its own no longer counts.
+                    const preferred = (prefs.preferredElectives?.[prefsKey] || [])
+                        .filter(id => groups.some(g => g.courseId === id));
                     if (preferred.length > 0) {
                         groups = groups.filter(g =>
                             g.sections.some(s => preferred.includes(s.course_id))
@@ -1094,8 +1097,14 @@ export default function SchedulePage() {
         setLoadingCourseIds(prev => new Set([...prev, courseId]));
         const prof = profileOverride || profile;
         const campusFilterFor = campusFilter(prof?.gender);
+        // The cart is restored before the semester context loads, so fall back
+        // to the saved term like the restore does. Never query without a term:
+        // that mixes every semester's sections into the cart. With none yet,
+        // the selectedTerm effect fetches once it arrives.
+        const term = selectedTerm || localStorage.getItem('selectedTerm');
 
         try {
+            if (!term) return;
             // Handle Department Electives
             if (courseId.startsWith('BASKET_DEPT')) {
                 if (!prof?.major) {
@@ -1141,7 +1150,7 @@ export default function SchedulePage() {
                     .in('course_id', electiveIds)
                     .or(campusFilterFor).eq('is_active', true)
                     .order('section_num');
-                if (selectedTerm) electiveQuery = electiveQuery.eq('term_code', selectedTerm);
+                electiveQuery = electiveQuery.eq('term_code', term);
                 const { data } = await electiveQuery;
 
                 setAllSections(prev => ({ ...prev, [courseId]: mapSectionsData(data) || [] })); // Assign to specific slot
@@ -1191,7 +1200,7 @@ export default function SchedulePage() {
                     .in('course_id', electiveIds)
                     .or(campusFilterFor).eq('is_active', true)
                     .order('section_num');
-                if (selectedTerm) supportQuery = supportQuery.eq('term_code', selectedTerm);
+                supportQuery = supportQuery.eq('term_code', term);
                 const { data } = await supportQuery;
 
                 setAllSections(prev => ({ ...prev, [courseId]: mapSectionsData(data) || [] }));
@@ -1238,7 +1247,7 @@ export default function SchedulePage() {
                     .in('course_id', courseIds)
                     .or(campusFilterFor).eq('is_active', true)
                     .order('section_num');
-                if (selectedTerm) basketQuery = basketQuery.eq('term_code', selectedTerm);
+                basketQuery = basketQuery.eq('term_code', term);
                 const { data } = await basketQuery;
 
                 setAllSections(prev => ({ ...prev, [courseId]: mapSectionsData(data) || [] }));
@@ -1248,7 +1257,7 @@ export default function SchedulePage() {
             let regularQuery = supabase
                 .from('sections').select('*').eq('course_id', courseId)
                 .or(campusFilterFor).eq('is_active', true).order('section_num');
-            if (selectedTerm) regularQuery = regularQuery.eq('term_code', selectedTerm);
+            regularQuery = regularQuery.eq('term_code', term);
             const { data } = await regularQuery;
             const mapped = await applyMajorRules(courseId, mapSectionsData(data) || [], prof);
             setAllSections(prev => ({ ...prev, [courseId]: mapped }));
@@ -1465,6 +1474,7 @@ export default function SchedulePage() {
         setTimeout(() => {
             try {
                 // Helper to build groups for a single course
+                const inCart = new Set(selectedCourses.map(c => c.course_id));
                 const buildGroupsForCourse = (c) => {
                     const sections = allSections[c.course_id] || [];
                     if (c.course_id.startsWith('BASKET_')) {
@@ -1475,6 +1485,8 @@ export default function SchedulePage() {
                         }
                         let basketOptions = [];
                         for (const [subCourseId, subSections] of Object.entries(sectionsByCourse)) {
+                            // A course already in the cart is its own course, so the slot needs a different one.
+                            if (inCart.has(subCourseId)) continue;
                             const subGroups = buildSectionGroups(subSections, subCourseId, linkMap);
                             subGroups.forEach(g => g.originalCourseId = c.course_id);
                             basketOptions = basketOptions.concat(subGroups);
@@ -1567,6 +1579,7 @@ export default function SchedulePage() {
 
         setTimeout(() => {
             try {
+                const inCart = new Set(selectedCourses.map(c => c.course_id));
                 const buildGroupsForCourse = (c) => {
                     const sections = allSections[c.course_id] || [];
                     if (c.course_id.startsWith('BASKET_')) {
@@ -1577,6 +1590,8 @@ export default function SchedulePage() {
                         }
                         let basketOptions = [];
                         for (const [subCourseId, subSections] of Object.entries(sectionsByCourse)) {
+                            // A course already in the cart is its own course, so the slot needs a different one.
+                            if (inCart.has(subCourseId)) continue;
                             const subGroups = buildSectionGroups(subSections, subCourseId, linkMap);
                             subGroups.forEach(g => g.originalCourseId = c.course_id);
                             basketOptions = basketOptions.concat(subGroups);
@@ -2040,7 +2055,8 @@ export default function SchedulePage() {
                                                 const displayName = isDeptBasket ? (majorInfo?.support_electives_count > 0 ? 'Major Electives' : 'Department Electives') : isSupportBasket ? 'Support Electives' : c.name;
 
                                                 const basketSections = allSections[c.course_id] || [];
-                                                const subCourseIds = [...new Set(basketSections.map(s => s.course_id))].sort();
+                                                const subCourseIds = [...new Set(basketSections.map(s => s.course_id))]
+                                                    .filter(id => !selectedCourses.some(sc => sc.course_id === id)).sort();
                                                 if (subCourseIds.length === 0) return null;
 
                                                 const preferred = prefs.preferredElectives?.[prefsKey] || [];
