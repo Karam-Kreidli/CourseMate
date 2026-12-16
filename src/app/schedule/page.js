@@ -1413,10 +1413,7 @@ export default function SchedulePage() {
             const req = pool.prereqs[cid] || [];
             const reqName = id => pool.courses[id]?.name || id;
             const reqInSchedule = req.filter(id => inSchedule.has(id));
-            const notes = [];
-            if (reqInSchedule.length) notes.push(`Requires ${reqInSchedule.map(reqName).join(', ')}, which is in this schedule, so it is usually taken after it`);
-            else if (req.length) notes.push(`Requires ${req.map(id => `${reqName(id)} (${id})`).join(' or ')}`);
-            if (usual && level && Math.abs(level - usual) >= 2) notes.push(`Usually taken in year ${level}`);
+            const notes = req.length ? [`Requires ${req.map(id => `${reqName(id)} (${id})`).join(' or ')}`] : [];
 
             found.push({
                 courseId: cid,
