@@ -647,7 +647,7 @@ export default function SchedulePage() {
         let cancelled = false;
         fetchHistoryCounts(supabase, courses.map(c => c.course_id), [selectedTerm, ...historyTerms(selectedTerm)])
             .then(counts => { if (!cancelled) setTermCounts(counts); })
-            .catch(() => {});
+            .catch(() => { });
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [courses, selectedTerm]);
@@ -1909,539 +1909,539 @@ export default function SchedulePage() {
 
     return (
         <PageShell>
-                <PageHeader title="Schedule" />
+            <PageHeader title="Schedule" />
 
-                {/* Building a timetable and looking up an instructor answer the
+            {/* Building a timetable and looking up an instructor answer the
                     same question — when does this happen — so they are peer
                     modes here rather than separate destinations. */}
-                <div className={styles.modeCard} role="tablist" aria-label="Schedule mode">
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={mode === 'build'}
-                        className={`${styles.modeBtn} ${mode === 'build' ? styles.modeBtnActive : ''}`}
-                        onClick={() => switchMode('build')}
-                    >
-                        <ScheduleIcon width={16} height={16} />
-                        <span className={styles.modeLabelLong}>Build schedule</span>
-                        <span className={styles.modeLabelShort}>Build</span>
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={mode === 'instructor'}
-                        className={`${styles.modeBtn} ${mode === 'instructor' ? styles.modeBtnActive : ''}`}
-                        onClick={() => switchMode('instructor')}
-                    >
-                        <UserCheckIcon width={16} height={16} />
-                        <span className={styles.modeLabelLong}>Find instructor</span>
-                        <span className={styles.modeLabelShort}>Instructor</span>
-                    </button>
-                    <button
-                        type="button"
-                        role="tab"
-                        aria-selected={mode === 'history'}
-                        className={`${styles.modeBtn} ${mode === 'history' ? styles.modeBtnActive : ''}`}
-                        onClick={() => switchMode('history')}
-                    >
-                        <HistoryIcon width={16} height={16} />
-                        <span className={styles.modeLabelLong}>Course history</span>
-                        <span className={styles.modeLabelShort}>History</span>
-                    </button>
-                </div>
+            <div className={styles.modeCard} role="tablist" aria-label="Schedule mode">
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === 'build'}
+                    className={`${styles.modeBtn} ${mode === 'build' ? styles.modeBtnActive : ''}`}
+                    onClick={() => switchMode('build')}
+                >
+                    <ScheduleIcon width={16} height={16} />
+                    <span className={styles.modeLabelLong}>Build schedule</span>
+                    <span className={styles.modeLabelShort}>Build</span>
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === 'instructor'}
+                    className={`${styles.modeBtn} ${mode === 'instructor' ? styles.modeBtnActive : ''}`}
+                    onClick={() => switchMode('instructor')}
+                >
+                    <UserCheckIcon width={16} height={16} />
+                    <span className={styles.modeLabelLong}>Find instructor</span>
+                    <span className={styles.modeLabelShort}>Instructor</span>
+                </button>
+                <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mode === 'history'}
+                    className={`${styles.modeBtn} ${mode === 'history' ? styles.modeBtnActive : ''}`}
+                    onClick={() => switchMode('history')}
+                >
+                    <HistoryIcon width={16} height={16} />
+                    <span className={styles.modeLabelLong}>Course history</span>
+                    <span className={styles.modeLabelShort}>History</span>
+                </button>
+            </div>
 
-                {mode === 'instructor' && <InstructorFinder />}
+            {mode === 'instructor' && <InstructorFinder />}
 
-                {mode === 'history' && (
-                    <CourseHistory
-                        request={historyRequest}
-                        onBackToBuild={historyFromBuild ? () => switchMode('build') : null}
-                    />
-                )}
+            {mode === 'history' && (
+                <CourseHistory
+                    request={historyRequest}
+                    onBackToBuild={historyFromBuild ? () => switchMode('build') : null}
+                />
+            )}
 
-                {sheetCourse && (
-                    <HistorySheet
-                        course={sheetCourse}
-                        onClose={() => setSheetCourse(null)}
-                        onSeeAll={(term) => openHistory(sheetCourse, term)}
-                    />
-                )}
+            {sheetCourse && (
+                <HistorySheet
+                    course={sheetCourse}
+                    onClose={() => setSheetCourse(null)}
+                    onSeeAll={(term) => openHistory(sheetCourse, term)}
+                />
+            )}
 
-                <main className={styles.main} hidden={mode !== 'build'}>
-                    {error && <div className={styles.error}>{error}</div>}
+            <main className={styles.main} hidden={mode !== 'build'}>
+                {error && <div className={styles.error}>{error}</div>}
 
-                    {/* A signed-in student's campus comes from their profile. A
+                {/* A signed-in student's campus comes from their profile. A
                         guest has none, so they pick which sections to see. */}
-                    {profile.isGuest && (
-                        <div className={`${styles.card} ${styles.section}`}>
-                            <div className={styles.sectionTitle}>Campus</div>
-                            <div className={styles.toggleRow}>
-                                {[['male', "Men's campus"], ['female', "Women's campus"]].map(([g, label]) => (
-                                    <button
-                                        key={g}
-                                        type="button"
-                                        className={`${styles.toggleBtn} ${profile.gender === g ? styles.toggleBtnActive : ''}`}
-                                        onClick={() => switchGuestCampus(g)}
-                                    >
-                                        {label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
-                    {/* SAVED SCHEDULES WIDGET */}
-                    {dbSavedSchedules.length > 0 && (
-                        <div className={styles.section}>
-                            <div className={styles.sectionHeader}>
-                                <h2 className={styles.sectionTitle}>Your Saved Schedules ({dbSavedSchedules.length}/3)</h2>
-                            </div>
-                            {dbSavedSchedules.map((savedObj, i) => (
-                                <ScheduleCard
-                                    key={savedObj.dbId}
-                                    result={savedObj}
-                                    rank={savedObj.name || `Saved schedule ${i + 1}`}
-                                    courseNameMap={courseNameMap}
-                                    courseCreditsMap={courseCreditsMap}
-                                    selectedCourses={savedObj.storedSelectedCourses}
-                                    onSave={null}
-                                    onUnsave={() => handleDeleteSavedSchedule(savedObj.dbId)}
-                                    isSaved={true}
-                                    initiallyCollapsed={true}
-                                    isSavingSchedule={isSavingSchedule}
-                                />
+                {profile.isGuest && (
+                    <div className={`${styles.card} ${styles.section}`}>
+                        <div className={styles.sectionTitle}>Campus</div>
+                        <div className={styles.toggleRow}>
+                            {[['male', "Men's campus"], ['female', "Women's campus"]].map(([g, label]) => (
+                                <button
+                                    key={g}
+                                    type="button"
+                                    className={`${styles.toggleBtn} ${profile.gender === g ? styles.toggleBtnActive : ''}`}
+                                    onClick={() => switchGuestCampus(g)}
+                                >
+                                    {label}
+                                </button>
                             ))}
                         </div>
-                    )}
+                    </div>
+                )}
 
-                    {/* Step 1: Course Selection — compact when results exist */}
-                    {results && results.length > 0 ? (
-                        <div className={styles.compactBar}>
-                            <div className={styles.compactCourses}>
-                                {selectedCourses.map(c => (
-                                    <span
-                                        key={c.course_id}
-                                        className={`${styles.compactChip} ${prereqMap[c.course_id] ? styles.compactChipPrereq : ''}`}
-                                        title={prereqNote(c.course_id) || undefined}
-                                    >{c.course_id}</span>
-                                ))}
-                            </div>
-                            <button className={styles.editCoursesBtn} onClick={() => setResults(null)}>Edit Courses</button>
+                {/* SAVED SCHEDULES WIDGET */}
+                {dbSavedSchedules.length > 0 && (
+                    <div className={styles.section}>
+                        <div className={styles.sectionHeader}>
+                            <h2 className={styles.sectionTitle}>Your Saved Schedules ({dbSavedSchedules.length}/3)</h2>
                         </div>
-                    ) : (
-                        <div className={`${styles.card} ${styles.section}`}>
-                            <div className={styles.sectionTitle}>Select Courses</div>
-                            <div className={styles.searchWrapper} onClick={e => e.stopPropagation()}>
-                                <input type="text" value={courseSearch} onChange={(e) => { setCourseSearch(e.target.value); setShowDropdown(true); }} onFocus={() => setShowDropdown(true)} className={styles.input} placeholder="Search by course name or ID..." autoComplete="off" />
-                                {showDropdown && filteredCourses.length > 0 && (
-                                    <div className={styles.dropdown}>
-                                        {filteredCourses.map(course => {
-                                            const closedNote = notOpenNote(course.course_id);
-                                            if (!closedNote) {
-                                                return (
-                                                    <button key={course.course_id} type="button" className={styles.dropdownItem} onClick={() => addCourse(course)}>
-                                                        <span className={styles.dropdownId}>{course.course_id}</span>
-                                                        <span className={styles.dropdownName}>{course.name}</span>
-                                                    </button>
-                                                );
-                                            }
+                        {dbSavedSchedules.map((savedObj, i) => (
+                            <ScheduleCard
+                                key={savedObj.dbId}
+                                result={savedObj}
+                                rank={savedObj.name || `Saved schedule ${i + 1}`}
+                                courseNameMap={courseNameMap}
+                                courseCreditsMap={courseCreditsMap}
+                                selectedCourses={savedObj.storedSelectedCourses}
+                                onSave={null}
+                                onUnsave={() => handleDeleteSavedSchedule(savedObj.dbId)}
+                                isSaved={true}
+                                initiallyCollapsed={true}
+                                isSavingSchedule={isSavingSchedule}
+                            />
+                        ))}
+                    </div>
+                )}
+
+                {/* Step 1: Course Selection — compact when results exist */}
+                {results && results.length > 0 ? (
+                    <div className={styles.compactBar}>
+                        <div className={styles.compactCourses}>
+                            {selectedCourses.map(c => (
+                                <span
+                                    key={c.course_id}
+                                    className={`${styles.compactChip} ${prereqMap[c.course_id] ? styles.compactChipPrereq : ''}`}
+                                    title={prereqNote(c.course_id) || undefined}
+                                >{c.course_id}</span>
+                            ))}
+                        </div>
+                        <button className={styles.editCoursesBtn} onClick={() => setResults(null)}>Edit Courses</button>
+                    </div>
+                ) : (
+                    <div className={`${styles.card} ${styles.section}`}>
+                        <div className={styles.sectionTitle}>Select Courses</div>
+                        <div className={styles.searchWrapper} onClick={e => e.stopPropagation()}>
+                            <input type="text" value={courseSearch} onChange={(e) => { setCourseSearch(e.target.value); setShowDropdown(true); }} onFocus={() => setShowDropdown(true)} className={styles.input} placeholder="Search by course name or ID..." autoComplete="off" />
+                            {showDropdown && filteredCourses.length > 0 && (
+                                <div className={styles.dropdown}>
+                                    {filteredCourses.map(course => {
+                                        const closedNote = notOpenNote(course.course_id);
+                                        if (!closedNote) {
                                             return (
-                                                <div key={course.course_id} className={styles.dropdownClosed}>
-                                                    <div className={styles.dropdownClosedHead}>
-                                                        <span className={styles.dropdownId}>{course.course_id}</span>
-                                                        <span className={styles.dropdownName}>{course.name}</span>
-                                                    </div>
-                                                    <div className={styles.dropdownClosedFoot}>
-                                                        <span>{closedNote}</span>
-                                                        <button type="button" className={styles.dropdownHistoryBtn} onClick={() => openHistory(course)}>
-                                                            History
-                                                        </button>
-                                                    </div>
-                                                </div>
+                                                <button key={course.course_id} type="button" className={styles.dropdownItem} onClick={() => addCourse(course)}>
+                                                    <span className={styles.dropdownId}>{course.course_id}</span>
+                                                    <span className={styles.dropdownName}>{course.name}</span>
+                                                </button>
                                             );
-                                        })}
-                                    </div>
-                                )}
-                            </div>
-
-
-
-                            {selectedCourses.length > 0 ? (
-                                <div className={styles.selectedCourses}>
-                                    {selectedCourses.map(c => (
-                                        <div key={c.course_id} className={`${styles.courseChip} ${xorCourseIds.has(c.course_id) ? styles.courseChipXor : ''}`}>
-                                            <div className={styles.courseChipInfo}>
-                                                <span className={styles.courseChipName}>{c.name}</span>
-                                                <span className={styles.courseChipId}>{c.course_id}</span>
-                                                {loadingCourseIds.has(c.course_id) && <span className={styles.spinner} style={{ width: 12, height: 12, borderWidth: 2, marginLeft: 8 }}></span>}
-                                                {prereqMap[c.course_id] && (
-                                                    <span className={styles.prereqNote}>
-                                                        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                                            <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
-                                                            <path d="M12 9v4" />
-                                                            <path d="M12 17h.01" />
-                                                        </svg>
-                                                        <span>{prereqNote(c.course_id)}</span>
-                                                    </span>
-                                                )}
-                                            </div>
-                                            <div className={styles.courseChipActions}>
-                                                {/^\d+$/.test(c.course_id) && (
-                                                    <button
-                                                        type="button"
-                                                        className={styles.historyBtn}
-                                                        onClick={() => setSheetCourse(c)}
-                                                        aria-label={`Past terms for ${c.name}`}
-                                                        title="How this course ran in past terms"
-                                                    >
-                                                        <HistoryIcon width={16} height={16} />
+                                        }
+                                        return (
+                                            <div key={course.course_id} className={styles.dropdownClosed}>
+                                                <div className={styles.dropdownClosedHead}>
+                                                    <span className={styles.dropdownId}>{course.course_id}</span>
+                                                    <span className={styles.dropdownName}>{course.name}</span>
+                                                </div>
+                                                <div className={styles.dropdownClosedFoot}>
+                                                    <span>{closedNote}</span>
+                                                    <button type="button" className={styles.dropdownHistoryBtn} onClick={() => openHistory(course)}>
+                                                        History
                                                     </button>
-                                                )}
-                                                <button className={`${styles.xorToggle} ${xorCourseIds.has(c.course_id) ? styles.xorToggleActive : ''}`} onClick={() => toggleXor(c.course_id)} title="Exclusive Or: only one XOR course will appear per schedule">XOR</button>
-                                                <button className={styles.removeBtn} onClick={() => removeCourse(c.course_id)}>×</button>
+                                                </div>
                                             </div>
-                                        </div>
-                                    ))}
-                                    {xorCourseIds.size >= 1 && (
-                                        <div className={styles.xorInfo}>
-                                            Schedules will include only one of the XOR courses at a time.
-                                        </div>
-                                    )}
-                                </div>
-                            ) : (
-                                <div className={styles.emptyCourses}>
-                                    Add courses to build your schedule
+                                        );
+                                    })}
                                 </div>
                             )}
-
-                            <div className={styles.basketButtons}>
-                                <button className={styles.basketBtn} onClick={() => addCourse({ course_id: 'BASKET_1', name: 'University Elective (Basket 1)', is_basket: true, basket_name: 'Basket 1' })}>
-                                    + <span className={styles.basketBtnLong}>University</span><span className={styles.basketBtnShort}>Univ.</span> Elective 1
-                                </button>
-                                <button className={styles.basketBtn} onClick={() => addCourse({ course_id: 'BASKET_2', name: 'University Elective (Basket 2)', is_basket: true, basket_name: 'Basket 2' })}>
-                                    + <span className={styles.basketBtnLong}>University</span><span className={styles.basketBtnShort}>Univ.</span> Elective 2
-                                </button>
-                                {majorInfo?.dept_electives_count > 0 && majorInfo?.support_electives_count > 0 ? (
-                                    <>
-                                        <button className={styles.basketBtn} onClick={addDeptElective}>
-                                            + Major Elective
-                                        </button>
-                                        <button className={styles.basketBtn} onClick={addSupportElective}>
-                                            + Support Elective
-                                        </button>
-                                    </>
-                                ) : majorInfo?.dept_electives_count > 0 ? (
-                                    <button className={`${styles.basketBtn} ${styles.basketBtnFull}`} onClick={addDeptElective}>
-                                        + Department Elective
-                                    </button>
-                                ) : null}
-                            </div>
                         </div>
-                    )}
 
-                    {/* Step 2: Preferences — hidden when results showing */}
-                    {selectedCourses.length > 0 && !results && (
-                        <div className={styles.section}>
-                            <div className={styles.prefsCard}>
-                                <div className={styles.prefsHeader} onClick={() => setPrefsOpen(!prefsOpen)}>
-                                    <span className={styles.prefsHeaderTitle}>Preferences</span>
-                                    <span className={`${styles.prefsChevron} ${prefsOpen ? styles.prefsChevronOpen : ''}`}>
-                                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                                            <path d="m6 9 6 6 6-6" />
-                                        </svg>
-                                    </span>
-                                </div>
-                                {prefsOpen && (
-                                    <div className={styles.prefsBody}>
-                                        {/* Time Constraints */}
-                                        <div className={styles.prefGroup}>
-                                            <span className={styles.prefLabel}>Time Constraints</span>
-                                            <div className={styles.timeRow}>
-                                                <span className={styles.timeSep}>No classes before</span>
-                                                <select className={styles.timeInput} value={prefs.noClassesBefore} onChange={e => setPrefs(p => ({ ...p, noClassesBefore: e.target.value }))}>
-                                                    <option value="">Any</option>
-                                                    <option value="09:30 AM">9:30 AM</option>
-                                                    <option value="11:00 AM">11:00 AM</option>
-                                                    <option value="12:30 PM">12:30 PM</option>
-                                                    <option value="02:00 PM">2:00 PM</option>
-                                                </select>
-                                            </div>
-                                            <div className={styles.timeRow}>
-                                                {/* End times, since a class must end by it. */}
-                                                <span className={styles.timeSep}>Finish by</span>
-                                                <select className={styles.timeInput} value={prefs.noClassesAfter} onChange={e => setPrefs(p => ({ ...p, noClassesAfter: e.target.value }))}>
-                                                    <option value="">Any</option>
-                                                    <option value="01:45 PM">1:45 PM</option>
-                                                    <option value="03:15 PM">3:15 PM</option>
-                                                    <option value="04:45 PM">4:45 PM</option>
-                                                    <option value="06:15 PM">6:15 PM</option>
-                                                </select>
-                                            </div>
+
+
+                        {selectedCourses.length > 0 ? (
+                            <div className={styles.selectedCourses}>
+                                {selectedCourses.map(c => (
+                                    <div key={c.course_id} className={`${styles.courseChip} ${xorCourseIds.has(c.course_id) ? styles.courseChipXor : ''}`}>
+                                        <div className={styles.courseChipInfo}>
+                                            <span className={styles.courseChipName}>{c.name}</span>
+                                            <span className={styles.courseChipId}>{c.course_id}</span>
+                                            {loadingCourseIds.has(c.course_id) && <span className={styles.spinner} style={{ width: 12, height: 12, borderWidth: 2, marginLeft: 8 }}></span>}
+                                            {prereqMap[c.course_id] && (
+                                                <span className={styles.prereqNote}>
+                                                    <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                                        <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" />
+                                                        <path d="M12 9v4" />
+                                                        <path d="M12 17h.01" />
+                                                    </svg>
+                                                    <span>{prereqNote(c.course_id)}</span>
+                                                </span>
+                                            )}
                                         </div>
-
-                                        <div className={styles.prefGroup}>
-                                            <span className={styles.prefLabel}>Section Language</span>
-                                            <div className={styles.toggleRow}>
-                                                <button className={`${styles.toggleBtn} ${prefs.languagePref === 'any' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, languagePref: 'any' }))}>Any</button>
-                                                <button className={`${styles.toggleBtn} ${prefs.languagePref === 'english' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, languagePref: 'english' }))}>English</button>
-                                                <button className={`${styles.toggleBtn} ${prefs.languagePref === 'arabic' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, languagePref: 'arabic' }))}>Arabic</button>
-                                            </div>
+                                        <div className={styles.courseChipActions}>
+                                            {/^\d+$/.test(c.course_id) && (
+                                                <button
+                                                    type="button"
+                                                    className={styles.historyBtn}
+                                                    onClick={() => setSheetCourse(c)}
+                                                    aria-label={`Past terms for ${c.name}`}
+                                                    title="How this course ran in past terms"
+                                                >
+                                                    <HistoryIcon width={16} height={16} />
+                                                </button>
+                                            )}
+                                            <button className={`${styles.xorToggle} ${xorCourseIds.has(c.course_id) ? styles.xorToggleActive : ''}`} onClick={() => toggleXor(c.course_id)} title="Exclusive Or: only one XOR course will appear per schedule">XOR</button>
+                                            <button className={styles.removeBtn} onClick={() => removeCourse(c.course_id)}>×</button>
                                         </div>
-
-                                        <div className={styles.prefGroup}>
-                                            <label className={styles.checkboxLabel} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                                                <input
-                                                    type="checkbox"
-                                                    checked={prefs.strictTime}
-                                                    onChange={e => setPrefs(p => ({ ...p, strictTime: e.target.checked }))}
-                                                    style={{ width: '16px', height: '16px' }}
-                                                />
-                                                Strict time constraints (don't show alternatives)
-                                            </label>
-                                        </div>
-
-                                        <div className={styles.prefGroup}>
-                                            <label className={styles.checkboxLabel} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                                                <input
-                                                    type="checkbox"
-                                                    checked={prefs.hideMixedSections}
-                                                    onChange={e => setPrefs(p => ({ ...p, hideMixedSections: e.target.checked }))}
-                                                    style={{ width: '16px', height: '16px' }}
-                                                />
-                                                Hide mixed sections (main campus)
-                                            </label>
-                                        </div>
-
-                                        {/* Gap Preference */}
-                                        <div className={styles.prefGroup}>
-                                            <span className={styles.prefLabel}>Gap Preference</span>
-                                            <div className={styles.toggleRow}>
-                                                <button className={`${styles.toggleBtn} ${prefs.gapPref === 'none' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, gapPref: 'none' }))}>No preference</button>
-                                                <button className={`${styles.toggleBtn} ${prefs.gapPref === 'minimize' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, gapPref: 'minimize' }))}>No gaps</button>
-                                                <button className={`${styles.toggleBtn} ${prefs.gapPref === 'prefer' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, gapPref: 'prefer' }))}>Prefer gaps</button>
-                                            </div>
-                                        </div>
-
-                                        {/* Compactness */}
-                                        <div className={styles.prefGroup}>
-                                            <span className={styles.prefLabel}>Day Spread</span>
-                                            <div className={styles.toggleRow}>
-                                                <button className={`${styles.toggleBtn} ${prefs.compactPref === 'none' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, compactPref: 'none' }))}>No preference</button>
-                                                <button className={`${styles.toggleBtn} ${prefs.compactPref === 'fewer' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, compactPref: 'fewer' }))}>Fewer days</button>
-                                                <button className={`${styles.toggleBtn} ${prefs.compactPref === 'spread' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, compactPref: 'spread' }))}>Spread out</button>
-                                            </div>
-                                        </div>
-
-                                        {/* Per-course preferences */}
-                                        {selectedCourses.map(c => {
-                                            const isBasket = c.course_id.startsWith('BASKET_');
-                                            const isDeptBasket = c.course_id.startsWith('BASKET_DEPT_');
-                                            const isSupportBasket = c.course_id.startsWith('BASKET_SUPPORT_');
-
-                                            // If it's a department basket, only show preferences for the FIRST one added
-                                            if (isDeptBasket) {
-                                                const firstDeptBasket = selectedCourses.find(sc => sc.course_id.startsWith('BASKET_DEPT_'));
-                                                if (c.course_id !== firstDeptBasket.course_id) return null;
-                                            }
-                                            if (isSupportBasket) {
-                                                const firstSupportBasket = selectedCourses.find(sc => sc.course_id.startsWith('BASKET_SUPPORT_'));
-                                                if (c.course_id !== firstSupportBasket.course_id) return null;
-                                            }
-
-                                            if (isBasket) {
-                                                const prefsKey = isDeptBasket ? 'BASKET_DEPT' : isSupportBasket ? 'BASKET_SUPPORT' : c.course_id;
-                                                const displayName = isDeptBasket ? (majorInfo?.support_electives_count > 0 ? 'Major Electives' : 'Department Electives') : isSupportBasket ? 'Support Electives' : c.name;
-
-                                                const basketSections = allSections[c.course_id] || [];
-                                                const subCourseIds = [...new Set(basketSections.map(s => s.course_id))]
-                                                    .filter(id => !selectedCourses.some(sc => sc.course_id === id)).sort();
-                                                if (subCourseIds.length === 0) return null;
-
-                                                const preferred = prefs.preferredElectives?.[prefsKey] || [];
-                                                const isHard = prefs.hardElectiveFilter?.[prefsKey] || false;
-
-                                                const toggleElective = (subId) => {
-                                                    setPrefs(p => {
-                                                        const current = p.preferredElectives?.[prefsKey] || [];
-                                                        const next = current.includes(subId)
-                                                            ? current.filter(x => x !== subId)
-                                                            : [...current, subId];
-                                                        return { ...p, preferredElectives: { ...p.preferredElectives, [prefsKey]: next } };
-                                                    });
-                                                };
-
-                                                return (
-                                                    <div key={prefsKey} className={styles.prefCourseItem}>
-                                                        <div className={styles.prefCourseName}>{displayName}</div>
-                                                        <div className={styles.prefGroup}>
-                                                            <span className={styles.prefLabel}>Preferred Courses</span>
-                                                            <div className={styles.electiveList}>
-                                                                {subCourseIds.map(subId => (
-                                                                    <label key={subId} className={styles.electiveItem}>
-                                                                        <input type="checkbox" checked={preferred.includes(subId)} onChange={() => toggleElective(subId)} />
-                                                                        <span className={styles.electiveId}>{subId}</span>
-                                                                        {extraCourseNames[subId] && (
-                                                                            <span className={styles.electiveName}>{extraCourseNames[subId]}</span>
-                                                                        )}
-                                                                    </label>
-                                                                ))}
-                                                            </div>
-                                                        </div>
-                                                        {preferred.length > 0 && (
-                                                            <label className={styles.electiveHardFilter}>
-                                                                <input type="checkbox" checked={isHard} onChange={e => setPrefs(p => ({ ...p, hardElectiveFilter: { ...p.hardElectiveFilter, [prefsKey]: e.target.checked } }))} />
-                                                                <span>Only show schedules with selected courses</span>
-                                                            </label>
-                                                        )}
-                                                    </div>
-                                                );
-                                            }
-
-                                            // Regular (non-basket) course
-                                            const instructors = getInstructors(c.course_id);
-                                            const baseSections = getBaseSections(c.course_id);
-                                            const pinnedBaseId = prefs.pinnedSections[c.course_id] || '';
-                                            const labSections = getLabSections(c.course_id, pinnedBaseId);
-
-                                            if (instructors.length === 0 && baseSections.length === 0 && labSections.length === 0) return null;
-
-                                            return (
-                                                <div key={c.course_id} className={styles.prefCourseItem}>
-                                                    <div className={styles.prefCourseName}>{c.course_id} · {c.name}</div>
-                                                    {instructors.length > 1 && (
-                                                        <div className={styles.prefGroup}>
-                                                            <span className={styles.prefLabel}>Preferred Instructor</span>
-                                                            <select className={styles.select} value={prefs.preferredInstructors[c.course_id] || ''} onChange={e => setPrefs(p => ({ ...p, preferredInstructors: { ...p.preferredInstructors, [c.course_id]: e.target.value } }))}>
-                                                                <option value="">Any instructor</option>
-                                                                {instructors.map(i => <option key={i} value={i}>{i}</option>)}
-                                                            </select>
-                                                        </div>
-                                                    )}
-                                                    {baseSections.length > 1 && (
-                                                        <div className={styles.prefGroup}>
-                                                            <span className={styles.prefLabel}>Pin Lecture Section</span>
-                                                            <select className={styles.select} value={pinnedBaseId} onChange={e => {
-                                                                const newVal = e.target.value;
-                                                                setPrefs(p => {
-                                                                    const next = { ...p, pinnedSections: { ...p.pinnedSections, [c.course_id]: newVal } };
-                                                                    // Clear pinned lab if it no longer belongs to the newly pinned lecture
-                                                                    if (newVal && p.pinnedLabs?.[c.course_id]) {
-                                                                        const pl = p.pinnedLabs[c.course_id];
-                                                                        if (getBaseSection(pl) !== newVal) {
-                                                                            delete next.pinnedLabs[c.course_id];
-                                                                        }
-                                                                    }
-                                                                    return next;
-                                                                });
-                                                            }}>
-                                                                <option value="">Any lecture</option>
-                                                                {baseSections.map(s => {
-                                                                    const baseNum = getBaseSection(s.section_num);
-                                                                    return (
-                                                                        <option key={baseNum} value={baseNum}>
-                                                                            Section {baseNum}{s.class_time ? ` · ${s.class_time}` : ''}{s.instructor ? ` · ${s.instructor}` : ''}{(() => { const q = seatStatus(s); return q ? ` · ${q.label}` : ''; })()}
-                                                                        </option>
-                                                                    );
-                                                                })}
-                                                            </select>
-                                                        </div>
-                                                    )}
-                                                    {labSections.length > 1 && (
-                                                        <div className={styles.prefGroup}>
-                                                            <span className={styles.prefLabel}>Pin Lab Section</span>
-                                                            <select className={styles.select} value={prefs.pinnedLabs?.[c.course_id] || ''} onChange={e => setPrefs(p => ({ ...p, pinnedLabs: { ...(p.pinnedLabs || {}), [c.course_id]: e.target.value } }))}>
-                                                                <option value="">Any lab</option>
-                                                                {labSections.map(s => (
-                                                                    <option key={s.section_num} value={s.section_num}>
-                                                                        Lab {s.section_num}{s.class_time ? ` · ${s.class_time}` : ''}{s.instructor ? ` · ${s.instructor}` : ''}{(() => { const q = seatStatus(s); return q ? ` · ${q.label}` : ''; })()}
-                                                                    </option>
-                                                                ))}
-                                                            </select>
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            );
-                                        })}
+                                    </div>
+                                ))}
+                                {xorCourseIds.size >= 1 && (
+                                    <div className={styles.xorInfo}>
+                                        Schedules will include only one of the XOR courses at a time.
                                     </div>
                                 )}
                             </div>
-                        </div>
-                    )}
-
-                    {/* Generate Button — hidden when results showing */}
-                    {selectedCourses.length > 0 && !results && (
-                        <button className={styles.generateBtn} onClick={() => handleGenerate()} disabled={generating || loadingCourseIds.size > 0} style={loadingCourseIds.size > 0 ? { opacity: 0.7, cursor: 'not-allowed' } : {}}>
-                            {generating ? <span className={styles.spinner}></span> : (loadingCourseIds.size > 0 ? 'Loading course data...' : 'Generate Schedules')}
-                        </button>
-                    )}
-
-                    {/* Results */}
-                    {results && results.length > 0 && (
-                        <div className={styles.section}>
-                            <div className={styles.resultsHeader}>
-                                <span className={styles.resultsTitle}>Generated Schedules</span>
-                                <span className={styles.resultsCount}>{results.length} found</span>
+                        ) : (
+                            <div className={styles.emptyCourses}>
+                                Add courses to build your schedule
                             </div>
-                            {results
-                                .slice(0, showCount)
-                                .map((result, idx) => {
-                                    const sig = getScheduleSignature(result.schedule);
-                                    const isSaved = savedSignatures.has(sig);
-                                    const dbId = savedSignatures.get(sig);
-                                    return (
-                                        <ScheduleCard
-                                            key={idx}
-                                            result={result}
-                                            rank={idx + 1}
-                                            courseNameMap={courseNameMap}
-                                            courseCreditsMap={courseCreditsMap}
-                                            selectedCourses={selectedCourses}
-                                            onSave={isSaved || profile.isGuest ? null : (name) => handleSaveSchedule(result, name)}
-                                            findCoursesForGap={profile.major ? findCoursesForGap : null}
-                                            onAddCourse={addCourseFromGap}
-                                            showGapTip={idx === 0}
-                                            guest={profile.isGuest}
-                                            onUnsave={isSaved ? () => handleDeleteSavedSchedule(dbId) : null}
-                                            isSaved={isSaved}
-                                            initiallyCollapsed={false}
-                                            isSavingSchedule={isSavingSchedule}
-                                        />
-                                    );
-                                })}
+                        )}
 
-                            {(() => {
-                                const remaining = results.length;
-                                return showCount < remaining && (
-                                    <button className={styles.showMoreBtn} onClick={() => (showCount >= 9 ? setShowCount(remaining + 100) : setShowCount(prev => prev + 3))}>
-                                        {showCount >= 9 ? `Show All Remaining (${remaining - showCount} schedules)` : `Show More (${Math.min(3, remaining - showCount)} of ${remaining - showCount})`}
+                        <div className={styles.basketButtons}>
+                            <button className={styles.basketBtn} onClick={() => addCourse({ course_id: 'BASKET_1', name: 'University Elective (Basket 1)', is_basket: true, basket_name: 'Basket 1' })}>
+                                + <span className={styles.basketBtnLong}>University</span><span className={styles.basketBtnShort}>Univ.</span> Elective 1
+                            </button>
+                            <button className={styles.basketBtn} onClick={() => addCourse({ course_id: 'BASKET_2', name: 'University Elective (Basket 2)', is_basket: true, basket_name: 'Basket 2' })}>
+                                + <span className={styles.basketBtnLong}>University</span><span className={styles.basketBtnShort}>Univ.</span> Elective 2
+                            </button>
+                            {majorInfo?.dept_electives_count > 0 && majorInfo?.support_electives_count > 0 ? (
+                                <>
+                                    <button className={styles.basketBtn} onClick={addDeptElective}>
+                                        + Major Elective
                                     </button>
-                                );
-                            })()}
+                                    <button className={styles.basketBtn} onClick={addSupportElective}>
+                                        + Support Elective
+                                    </button>
+                                </>
+                            ) : majorInfo?.dept_electives_count > 0 ? (
+                                <button className={`${styles.basketBtn} ${styles.basketBtnFull}`} onClick={addDeptElective}>
+                                    + Department Elective
+                                </button>
+                            ) : null}
                         </div>
-                    )}
+                    </div>
+                )}
 
-                    {results && results.length === 0 && (
-                        <div className={styles.noResults}>
-                            <div className={styles.noResultsIcon}></div>
-                            <div className={styles.noResultsTitle}>No valid schedules found</div>
-                            <div className={styles.noResultsText}>
-                                All {selectedCourses.length} courses could not fit into a single schedule without conflicts.
+                {/* Step 2: Preferences — hidden when results showing */}
+                {selectedCourses.length > 0 && !results && (
+                    <div className={styles.section}>
+                        <div className={styles.prefsCard}>
+                            <div className={styles.prefsHeader} onClick={() => setPrefsOpen(!prefsOpen)}>
+                                <span className={styles.prefsHeaderTitle}>Preferences</span>
+                                <span className={`${styles.prefsChevron} ${prefsOpen ? styles.prefsChevronOpen : ''}`}>
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                        <path d="m6 9 6 6 6-6" />
+                                    </svg>
+                                </span>
                             </div>
-                            <div className={styles.noResultsButtons}>
-                                <button className={styles.generateBtn} onClick={handleGenerateBestEffort} disabled={generating} style={{ width: 'auto', padding: '10px 20px', marginTop: '12px' }}>
-                                    {generating ? <span className={styles.spinner}></span> : 'Generate Best Fit'}
-                                </button>
-                                <button className={styles.secondaryBtn} onClick={() => setResults(null)} style={{ width: 'auto', padding: '10px 20px', marginTop: '8px' }}>
-                                    Modify Preferences
-                                </button>
-                            </div>
-                            <div className={styles.noResultsHint}>
-                                Best Fit will generate schedules with as many courses as possible,
-                                excluding the ones that cause conflicts.
-                            </div>
+                            {prefsOpen && (
+                                <div className={styles.prefsBody}>
+                                    {/* Time Constraints */}
+                                    <div className={styles.prefGroup}>
+                                        <span className={styles.prefLabel}>Time Constraints</span>
+                                        <div className={styles.timeRow}>
+                                            <span className={styles.timeSep}>Classes start at</span>
+                                            <select className={styles.timeInput} value={prefs.noClassesBefore} onChange={e => setPrefs(p => ({ ...p, noClassesBefore: e.target.value }))}>
+                                                <option value="">Any</option>
+                                                <option value="09:30 AM">9:30 AM</option>
+                                                <option value="11:00 AM">11:00 AM</option>
+                                                <option value="12:30 PM">12:30 PM</option>
+                                                <option value="02:00 PM">2:00 PM</option>
+                                            </select>
+                                        </div>
+                                        <div className={styles.timeRow}>
+                                            {/* End times, since a class must end by it. */}
+                                            <span className={styles.timeSep}>Classes end by</span>
+                                            <select className={styles.timeInput} value={prefs.noClassesAfter} onChange={e => setPrefs(p => ({ ...p, noClassesAfter: e.target.value }))}>
+                                                <option value="">Any</option>
+                                                <option value="01:45 PM">1:45 PM</option>
+                                                <option value="03:15 PM">3:15 PM</option>
+                                                <option value="04:45 PM">4:45 PM</option>
+                                                <option value="06:15 PM">6:15 PM</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    <div className={styles.prefGroup}>
+                                        <span className={styles.prefLabel}>Section Language</span>
+                                        <div className={styles.toggleRow}>
+                                            <button className={`${styles.toggleBtn} ${prefs.languagePref === 'any' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, languagePref: 'any' }))}>Any</button>
+                                            <button className={`${styles.toggleBtn} ${prefs.languagePref === 'english' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, languagePref: 'english' }))}>English</button>
+                                            <button className={`${styles.toggleBtn} ${prefs.languagePref === 'arabic' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, languagePref: 'arabic' }))}>Arabic</button>
+                                        </div>
+                                    </div>
+
+                                    <div className={styles.prefGroup}>
+                                        <label className={styles.checkboxLabel} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={prefs.strictTime}
+                                                onChange={e => setPrefs(p => ({ ...p, strictTime: e.target.checked }))}
+                                                style={{ width: '16px', height: '16px' }}
+                                            />
+                                            Strict time constraints (don't show alternatives)
+                                        </label>
+                                    </div>
+
+                                    <div className={styles.prefGroup}>
+                                        <label className={styles.checkboxLabel} style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={prefs.hideMixedSections}
+                                                onChange={e => setPrefs(p => ({ ...p, hideMixedSections: e.target.checked }))}
+                                                style={{ width: '16px', height: '16px' }}
+                                            />
+                                            Hide mixed sections (main campus)
+                                        </label>
+                                    </div>
+
+                                    {/* Gap Preference */}
+                                    <div className={styles.prefGroup}>
+                                        <span className={styles.prefLabel}>Gap Preference</span>
+                                        <div className={styles.toggleRow}>
+                                            <button className={`${styles.toggleBtn} ${prefs.gapPref === 'none' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, gapPref: 'none' }))}>No preference</button>
+                                            <button className={`${styles.toggleBtn} ${prefs.gapPref === 'minimize' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, gapPref: 'minimize' }))}>No gaps</button>
+                                            <button className={`${styles.toggleBtn} ${prefs.gapPref === 'prefer' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, gapPref: 'prefer' }))}>Prefer gaps</button>
+                                        </div>
+                                    </div>
+
+                                    {/* Compactness */}
+                                    <div className={styles.prefGroup}>
+                                        <span className={styles.prefLabel}>Day Spread</span>
+                                        <div className={styles.toggleRow}>
+                                            <button className={`${styles.toggleBtn} ${prefs.compactPref === 'none' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, compactPref: 'none' }))}>No preference</button>
+                                            <button className={`${styles.toggleBtn} ${prefs.compactPref === 'fewer' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, compactPref: 'fewer' }))}>Fewer days</button>
+                                            <button className={`${styles.toggleBtn} ${prefs.compactPref === 'spread' ? styles.toggleBtnActive : ''}`} onClick={() => setPrefs(p => ({ ...p, compactPref: 'spread' }))}>Spread out</button>
+                                        </div>
+                                    </div>
+
+                                    {/* Per-course preferences */}
+                                    {selectedCourses.map(c => {
+                                        const isBasket = c.course_id.startsWith('BASKET_');
+                                        const isDeptBasket = c.course_id.startsWith('BASKET_DEPT_');
+                                        const isSupportBasket = c.course_id.startsWith('BASKET_SUPPORT_');
+
+                                        // If it's a department basket, only show preferences for the FIRST one added
+                                        if (isDeptBasket) {
+                                            const firstDeptBasket = selectedCourses.find(sc => sc.course_id.startsWith('BASKET_DEPT_'));
+                                            if (c.course_id !== firstDeptBasket.course_id) return null;
+                                        }
+                                        if (isSupportBasket) {
+                                            const firstSupportBasket = selectedCourses.find(sc => sc.course_id.startsWith('BASKET_SUPPORT_'));
+                                            if (c.course_id !== firstSupportBasket.course_id) return null;
+                                        }
+
+                                        if (isBasket) {
+                                            const prefsKey = isDeptBasket ? 'BASKET_DEPT' : isSupportBasket ? 'BASKET_SUPPORT' : c.course_id;
+                                            const displayName = isDeptBasket ? (majorInfo?.support_electives_count > 0 ? 'Major Electives' : 'Department Electives') : isSupportBasket ? 'Support Electives' : c.name;
+
+                                            const basketSections = allSections[c.course_id] || [];
+                                            const subCourseIds = [...new Set(basketSections.map(s => s.course_id))]
+                                                .filter(id => !selectedCourses.some(sc => sc.course_id === id)).sort();
+                                            if (subCourseIds.length === 0) return null;
+
+                                            const preferred = prefs.preferredElectives?.[prefsKey] || [];
+                                            const isHard = prefs.hardElectiveFilter?.[prefsKey] || false;
+
+                                            const toggleElective = (subId) => {
+                                                setPrefs(p => {
+                                                    const current = p.preferredElectives?.[prefsKey] || [];
+                                                    const next = current.includes(subId)
+                                                        ? current.filter(x => x !== subId)
+                                                        : [...current, subId];
+                                                    return { ...p, preferredElectives: { ...p.preferredElectives, [prefsKey]: next } };
+                                                });
+                                            };
+
+                                            return (
+                                                <div key={prefsKey} className={styles.prefCourseItem}>
+                                                    <div className={styles.prefCourseName}>{displayName}</div>
+                                                    <div className={styles.prefGroup}>
+                                                        <span className={styles.prefLabel}>Preferred Courses</span>
+                                                        <div className={styles.electiveList}>
+                                                            {subCourseIds.map(subId => (
+                                                                <label key={subId} className={styles.electiveItem}>
+                                                                    <input type="checkbox" checked={preferred.includes(subId)} onChange={() => toggleElective(subId)} />
+                                                                    <span className={styles.electiveId}>{subId}</span>
+                                                                    {extraCourseNames[subId] && (
+                                                                        <span className={styles.electiveName}>{extraCourseNames[subId]}</span>
+                                                                    )}
+                                                                </label>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                    {preferred.length > 0 && (
+                                                        <label className={styles.electiveHardFilter}>
+                                                            <input type="checkbox" checked={isHard} onChange={e => setPrefs(p => ({ ...p, hardElectiveFilter: { ...p.hardElectiveFilter, [prefsKey]: e.target.checked } }))} />
+                                                            <span>Only show schedules with selected courses</span>
+                                                        </label>
+                                                    )}
+                                                </div>
+                                            );
+                                        }
+
+                                        // Regular (non-basket) course
+                                        const instructors = getInstructors(c.course_id);
+                                        const baseSections = getBaseSections(c.course_id);
+                                        const pinnedBaseId = prefs.pinnedSections[c.course_id] || '';
+                                        const labSections = getLabSections(c.course_id, pinnedBaseId);
+
+                                        if (instructors.length === 0 && baseSections.length === 0 && labSections.length === 0) return null;
+
+                                        return (
+                                            <div key={c.course_id} className={styles.prefCourseItem}>
+                                                <div className={styles.prefCourseName}>{c.course_id} · {c.name}</div>
+                                                {instructors.length > 1 && (
+                                                    <div className={styles.prefGroup}>
+                                                        <span className={styles.prefLabel}>Preferred Instructor</span>
+                                                        <select className={styles.select} value={prefs.preferredInstructors[c.course_id] || ''} onChange={e => setPrefs(p => ({ ...p, preferredInstructors: { ...p.preferredInstructors, [c.course_id]: e.target.value } }))}>
+                                                            <option value="">Any instructor</option>
+                                                            {instructors.map(i => <option key={i} value={i}>{i}</option>)}
+                                                        </select>
+                                                    </div>
+                                                )}
+                                                {baseSections.length > 1 && (
+                                                    <div className={styles.prefGroup}>
+                                                        <span className={styles.prefLabel}>Pin Lecture Section</span>
+                                                        <select className={styles.select} value={pinnedBaseId} onChange={e => {
+                                                            const newVal = e.target.value;
+                                                            setPrefs(p => {
+                                                                const next = { ...p, pinnedSections: { ...p.pinnedSections, [c.course_id]: newVal } };
+                                                                // Clear pinned lab if it no longer belongs to the newly pinned lecture
+                                                                if (newVal && p.pinnedLabs?.[c.course_id]) {
+                                                                    const pl = p.pinnedLabs[c.course_id];
+                                                                    if (getBaseSection(pl) !== newVal) {
+                                                                        delete next.pinnedLabs[c.course_id];
+                                                                    }
+                                                                }
+                                                                return next;
+                                                            });
+                                                        }}>
+                                                            <option value="">Any lecture</option>
+                                                            {baseSections.map(s => {
+                                                                const baseNum = getBaseSection(s.section_num);
+                                                                return (
+                                                                    <option key={baseNum} value={baseNum}>
+                                                                        Section {baseNum}{s.class_time ? ` · ${s.class_time}` : ''}{s.instructor ? ` · ${s.instructor}` : ''}{(() => { const q = seatStatus(s); return q ? ` · ${q.label}` : ''; })()}
+                                                                    </option>
+                                                                );
+                                                            })}
+                                                        </select>
+                                                    </div>
+                                                )}
+                                                {labSections.length > 1 && (
+                                                    <div className={styles.prefGroup}>
+                                                        <span className={styles.prefLabel}>Pin Lab Section</span>
+                                                        <select className={styles.select} value={prefs.pinnedLabs?.[c.course_id] || ''} onChange={e => setPrefs(p => ({ ...p, pinnedLabs: { ...(p.pinnedLabs || {}), [c.course_id]: e.target.value } }))}>
+                                                            <option value="">Any lab</option>
+                                                            {labSections.map(s => (
+                                                                <option key={s.section_num} value={s.section_num}>
+                                                                    Lab {s.section_num}{s.class_time ? ` · ${s.class_time}` : ''}{s.instructor ? ` · ${s.instructor}` : ''}{(() => { const q = seatStatus(s); return q ? ` · ${q.label}` : ''; })()}
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
-                    )}
-                </main>
+                    </div>
+                )}
+
+                {/* Generate Button — hidden when results showing */}
+                {selectedCourses.length > 0 && !results && (
+                    <button className={styles.generateBtn} onClick={() => handleGenerate()} disabled={generating || loadingCourseIds.size > 0} style={loadingCourseIds.size > 0 ? { opacity: 0.7, cursor: 'not-allowed' } : {}}>
+                        {generating ? <span className={styles.spinner}></span> : (loadingCourseIds.size > 0 ? 'Loading course data...' : 'Generate Schedules')}
+                    </button>
+                )}
+
+                {/* Results */}
+                {results && results.length > 0 && (
+                    <div className={styles.section}>
+                        <div className={styles.resultsHeader}>
+                            <span className={styles.resultsTitle}>Generated Schedules</span>
+                            <span className={styles.resultsCount}>{results.length} found</span>
+                        </div>
+                        {results
+                            .slice(0, showCount)
+                            .map((result, idx) => {
+                                const sig = getScheduleSignature(result.schedule);
+                                const isSaved = savedSignatures.has(sig);
+                                const dbId = savedSignatures.get(sig);
+                                return (
+                                    <ScheduleCard
+                                        key={idx}
+                                        result={result}
+                                        rank={idx + 1}
+                                        courseNameMap={courseNameMap}
+                                        courseCreditsMap={courseCreditsMap}
+                                        selectedCourses={selectedCourses}
+                                        onSave={isSaved || profile.isGuest ? null : (name) => handleSaveSchedule(result, name)}
+                                        findCoursesForGap={profile.major ? findCoursesForGap : null}
+                                        onAddCourse={addCourseFromGap}
+                                        showGapTip={idx === 0}
+                                        guest={profile.isGuest}
+                                        onUnsave={isSaved ? () => handleDeleteSavedSchedule(dbId) : null}
+                                        isSaved={isSaved}
+                                        initiallyCollapsed={false}
+                                        isSavingSchedule={isSavingSchedule}
+                                    />
+                                );
+                            })}
+
+                        {(() => {
+                            const remaining = results.length;
+                            return showCount < remaining && (
+                                <button className={styles.showMoreBtn} onClick={() => (showCount >= 9 ? setShowCount(remaining + 100) : setShowCount(prev => prev + 3))}>
+                                    {showCount >= 9 ? `Show All Remaining (${remaining - showCount} schedules)` : `Show More (${Math.min(3, remaining - showCount)} of ${remaining - showCount})`}
+                                </button>
+                            );
+                        })()}
+                    </div>
+                )}
+
+                {results && results.length === 0 && (
+                    <div className={styles.noResults}>
+                        <div className={styles.noResultsIcon}></div>
+                        <div className={styles.noResultsTitle}>No valid schedules found</div>
+                        <div className={styles.noResultsText}>
+                            All {selectedCourses.length} courses could not fit into a single schedule without conflicts.
+                        </div>
+                        <div className={styles.noResultsButtons}>
+                            <button className={styles.generateBtn} onClick={handleGenerateBestEffort} disabled={generating} style={{ width: 'auto', padding: '10px 20px', marginTop: '12px' }}>
+                                {generating ? <span className={styles.spinner}></span> : 'Generate Best Fit'}
+                            </button>
+                            <button className={styles.secondaryBtn} onClick={() => setResults(null)} style={{ width: 'auto', padding: '10px 20px', marginTop: '8px' }}>
+                                Modify Preferences
+                            </button>
+                        </div>
+                        <div className={styles.noResultsHint}>
+                            Best Fit will generate schedules with as many courses as possible,
+                            excluding the ones that cause conflicts.
+                        </div>
+                    </div>
+                )}
+            </main>
         </PageShell>
     );
 }
